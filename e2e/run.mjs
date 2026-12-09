@@ -138,6 +138,15 @@ try {
   assert.equal(await page.getByRole('button', { name: '친근하게' }).getAttribute('aria-pressed'), 'true');
   step('channel and tone choice persist across reloads');
 
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByRole('button', { name: '키 삭제' }).click();
+  await page.getByText('저장된 키가 없어요.').waitFor();
+  assert.equal(await page.getByRole('button', { name: '키 삭제' }).count(), 0, 'delete button hides once no key is saved');
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get('apiKey')), {}, 'key removed from storage');
+  await page.reload();
+  await page.getByText('저장된 키가 없어요.').waitFor();
+  step('키 삭제 removes the saved key and it stays removed after reload');
+
   assert.deepEqual(consoleErrors, [], 'no console errors on the panel page');
   step('no console errors');
   console.log('\ne2e passed');

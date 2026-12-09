@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertCircleIcon, CheckIcon, CopyIcon, KeyRoundIcon, SettingsIcon } from 'lucide-react';
+import { AlertCircleIcon, CheckIcon, CopyIcon, KeyRoundIcon, SettingsIcon, Trash2Icon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,16 @@ import {
 } from '../core/domain';
 import { errorState, NO_KEY } from '../core/response';
 import { requestRewrite } from './api';
-import { loadApiKey, loadPrefs, onHandoff, pendingHandoff, saveApiKey, savePrefs, takeHandoff } from './chrome';
+import {
+  deleteApiKey,
+  loadApiKey,
+  loadPrefs,
+  onHandoff,
+  pendingHandoff,
+  saveApiKey,
+  savePrefs,
+  takeHandoff,
+} from './chrome';
 
 type ErrorState = Extract<PanelState, { kind: 'error' }>;
 
@@ -140,9 +149,9 @@ function Panel({ initialPrefs, initialKey }: { initialPrefs: Prefs; initialKey: 
   async function onSaveKey(event: FormEvent) {
     event.preventDefault();
     const key = await saveApiKey(keyInput);
+    if (!key) return;
     setKeyInput('');
     setSavedKey(key);
-    if (!key) return;
     setSettingsOpen(false);
     draftRef.current?.focus();
     setRun((prev) =>
@@ -150,6 +159,12 @@ function Panel({ initialPrefs, initialKey }: { initialPrefs: Prefs; initialKey: 
         ? { ...prev, state: { kind: 'idle' } }
         : prev,
     );
+  }
+
+  async function onDeleteKey() {
+    await deleteApiKey();
+    setSavedKey(null);
+    keyRef.current?.focus();
   }
 
   useEffect(() => {
@@ -212,18 +227,26 @@ function Panel({ initialPrefs, initialKey }: { initialPrefs: Prefs; initialKey: 
                       value={keyInput}
                       onChange={(e) => setKeyInput(e.target.value)}
                     />
-                    <Button type="submit" variant="secondary">
+                    <Button type="submit" variant="secondary" disabled={!keyInput.trim()}>
                       저장
                     </Button>
                   </div>
                   <FieldDescription className="text-xs">
                     Claude Console(console.anthropic.com)의 API Keys에서 발급해요. claude.ai 구독과는 별개예요. 키는
-                    이 브라우저에만 저장되고, 비워 두고 저장하면 지워져요.
+                    이 브라우저에만 저장돼요.
                   </FieldDescription>
-                  <p role="status" className="flex items-center gap-1.5 text-xs font-medium">
-                    <KeyRoundIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                    {savedKey ? `저장된 키: ...${savedKey.slice(-4)}` : '저장된 키가 없어요.'}
-                  </p>
+                  <div className="flex min-h-7 items-center justify-between gap-2">
+                    <p role="status" className="flex items-center gap-1.5 text-xs font-medium">
+                      <KeyRoundIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                      {savedKey ? `저장된 키: ...${savedKey.slice(-4)}` : '저장된 키가 없어요.'}
+                    </p>
+                    {savedKey && (
+                      <Button type="button" variant="ghost" size="xs" className="text-destructive" onClick={onDeleteKey}>
+                        <Trash2Icon data-icon="inline-start" />
+                        키 삭제
+                      </Button>
+                    )}
+                  </div>
                 </Field>
               </form>
             </CardContent>

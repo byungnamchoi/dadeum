@@ -18,8 +18,11 @@ export async function loadApiKey(): Promise<string | null> {
 export async function saveApiKey(input: string): Promise<string | null> {
   const key = parseApiKey(input);
   if (key) await chrome.storage.local.set({ [STORAGE_KEYS.apiKey]: key });
-  else await chrome.storage.local.remove(STORAGE_KEYS.apiKey);
   return key;
+}
+
+export async function deleteApiKey(): Promise<void> {
+  await chrome.storage.local.remove(STORAGE_KEYS.apiKey);
 }
 
 export async function pendingHandoff(): Promise<unknown> {
