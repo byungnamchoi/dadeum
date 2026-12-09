@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { CHANNELS, DEFAULT_PREFS, TONES, type Channel, type Handoff, type Prefs, type Tone } from './domain';
 
-export const KEYS = { apiKey: 'apiKey', prefs: 'prefs', handoff: 'handoff' } as const;
-
 const ids = <K extends string>(registry: Record<K, unknown>) => Object.keys(registry) as [K, ...K[]];
 
 const PrefsSchema = z

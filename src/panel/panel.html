@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>다듬</title>
+    <link rel="stylesheet" href="panel.css" />
+    <script src="panel.js" defer></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>다듬</h1>
+      <button type="button" id="settings-toggle" class="ghost" aria-expanded="false" aria-controls="settings">설정</button>
+    </header>
+
+    <section id="settings" class="settings" hidden>
+      <form id="key-form">
+        <label for="api-key">Claude API 키</label>
+        <div class="row">
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..." />
+          <button type="submit" class="secondary">저장</button>
+        </div>
+        <p class="hint">
+          Claude Console(console.anthropic.com)의 API Keys에서 발급해요. claude.ai 구독과는 별개예요.
+          키는 이 브라우저에만 저장되고, 비워 두고 저장하면 지워져요.
+        </p>
+        <p id="key-status" class="hint" role="status"></p>
+      </form>
+    </section>
+
+    <main>
+      <form id="compose" novalidate>
+        <div class="field">
+          <label for="context">받은 메시지 / 상황 <span class="muted">선택</span></label>
+          <textarea id="context" rows="3" placeholder="답장할 메시지나 상황을 넣으면 말투와 내용을 맞춰요"></textarea>
+        </div>
+        <div class="field">
+          <label for="draft">내 초안</label>
+          <textarea id="draft" rows="7" placeholder="보낼 내용을 편하게 적어 주세요"></textarea>
+        </div>
+
+        <fieldset class="segmented" id="channel"><legend>채널</legend><div class="options"></div></fieldset>
+        <fieldset class="segmented" id="tone"><legend>말투</legend><div class="options"></div></fieldset>
+
+        <label class="toggle"><input type="checkbox" id="concise" /> 간결하게</label>
+
+        <div class="actions">
+          <button type="submit" id="rewrite" class="primary" value="rewrite"><kbd id="shortcut"></kbd></button>
+          <button type="submit" id="proofread" class="secondary" value="proofread"></button>
+        </div>
+      </form>
+
+      <section id="output" aria-live="polite"></section>
+    </main>
+  </body>
+</html>

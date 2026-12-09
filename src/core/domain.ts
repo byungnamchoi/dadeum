@@ -98,4 +98,6 @@ export const MODES: Record<Mode, Option> = {
   },
 };
 
+export const STORAGE_KEYS = { apiKey: 'apiKey', prefs: 'prefs', handoff: 'handoff' } as const;
+
 export const DEFAULT_PREFS: Prefs = { channel: 'slack', tone: 'neutral', concise: true };
