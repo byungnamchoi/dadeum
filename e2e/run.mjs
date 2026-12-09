@@ -191,6 +191,19 @@ try {
   await page.getByRole('button', { name: '설정' }).click();
   step('style samples: sent with 다듬기, not with 맞춤법만, persist, and 비우기 removes them');
 
+  assert.equal(await page.getByRole('button', { name: '카카오톡' }).getAttribute('aria-pressed'), 'true');
+  await worker.evaluate(
+    (handoff) => chrome.storage.session.set({ handoff }),
+    { windowId, field: 'draft', text: '자료 오전 중에 보낼께요', channel: 'email' },
+  );
+  const autoNote = page.getByRole('status').filter({ hasText: '이메일 채널을 골랐어요' });
+  await autoNote.waitFor();
+  assert.equal(await page.getByLabel('내 초안').inputValue(), '자료 오전 중에 보낼께요');
+  assert.equal(await page.getByRole('button', { name: '이메일' }).getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: '카카오톡' }).click();
+  assert.equal(await autoNote.count(), 0, 'the notice goes away once the user picks a channel');
+  step('hand-off from a mail page selects 이메일 and says so in a status line');
+
   await page.getByRole('button', { name: '설정' }).click();
   await page.getByRole('button', { name: '키 삭제' }).click();
   await page.getByText('저장된 키가 없어요.').waitFor();

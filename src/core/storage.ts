@@ -16,6 +16,7 @@ const HandoffSchema = z.object({
   windowId: z.number(),
   field: z.enum(['draft', 'context']),
   text: z.string(),
+  channel: z.enum(ids<Channel>(CHANNELS)).optional().catch(undefined),
 });
 
 export function parsePrefs(raw: unknown): Prefs {

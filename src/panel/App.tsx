@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertCircleIcon, CheckIcon, CopyIcon, KeyRoundIcon, SettingsIcon, Trash2Icon } from 'lucide-react';
+import { AlertCircleIcon, CheckIcon, CopyIcon, KeyRoundIcon, SettingsIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import {
   MODES,
   STYLE_SAMPLES_MAX,
   TONES,
+  type Channel,
   type Correction,
   type ErrorKind,
   type HandoffField,
@@ -131,6 +132,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
   const [styleSamples, setStyleSamples] = useState(loaded.styleSamples);
   const [settingsOpen, setSettingsOpen] = useState(!initialKey);
   const [flash, setFlash] = useState<{ field: HandoffField } | null>(null);
+  const [autoChannel, setAutoChannel] = useState<Channel | null>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
   const keyRef = useRef<HTMLInputElement>(null);
   const samplesRef = useRef<HTMLTextAreaElement>(null);
@@ -166,10 +168,10 @@ function Panel({ loaded }: { loaded: Loaded }) {
   }
 
   function updatePrefs(patch: Partial<Prefs>) {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    savePrefs(next);
+    setPrefs((prev) => ({ ...prev, ...patch }));
   }
+
+  useEffect(() => savePrefs(prefs), [prefs]);
 
   function onComposeKeyDown(event: KeyboardEvent) {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canSubmit) {
@@ -204,6 +206,8 @@ function Panel({ loaded }: { loaded: Loaded }) {
       const handoff = await takeHandoff(raw);
       if (!handoff) return;
       (handoff.field === 'draft' ? setDraft : setContext)(handoff.text);
+      if (handoff.channel) updatePrefs({ channel: handoff.channel });
+      setAutoChannel(handoff.channel ?? null);
       draftRef.current?.focus();
       setFlash({ field: handoff.field });
     }
@@ -360,7 +364,16 @@ function Panel({ loaded }: { loaded: Loaded }) {
               className={`max-h-80 min-h-36 text-sm ${flashed('draft')}`}
             />
           </Field>
-          <Choice legend="채널" registry={CHANNELS} value={prefs.channel} onChange={(channel) => updatePrefs({ channel })} />
+          <Choice
+            legend="채널"
+            registry={CHANNELS}
+            value={prefs.channel}
+            onChange={(channel) => {
+              setAutoChannel(null);
+              updatePrefs({ channel });
+            }}
+            note={autoChannel && `가져온 페이지에 맞춰 ${CHANNELS[autoChannel].label} 채널을 골랐어요.`}
+          />
           <Choice legend="말투" registry={TONES} value={prefs.tone} onChange={(tone) => updatePrefs({ tone })} />
           <Field orientation="horizontal">
             <Switch id="concise" checked={prefs.concise} onCheckedChange={(concise) => updatePrefs({ concise })} />
@@ -401,11 +414,13 @@ function Choice<K extends string>({
   registry,
   value,
   onChange,
+  note,
 }: {
   legend: string;
   registry: Record<K, { label: string }>;
   value: K;
   onChange: (value: K) => void;
+  note?: string | null;
 }) {
   return (
     <FieldSet className="gap-0">
@@ -423,6 +438,16 @@ function Choice<K extends string>({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      {note !== undefined && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {note && (
+            <span className="mt-1.5 flex items-center gap-1">
+              <SparklesIcon aria-hidden="true" className="size-3" />
+              {note}
+            </span>
+          )}
+        </p>
+      )}
     </FieldSet>
   );
 }

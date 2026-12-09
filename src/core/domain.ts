@@ -40,6 +40,7 @@ export interface Handoff {
   windowId: number;
   field: HandoffField;
   text: string;
+  channel?: Channel;
 }
 
 export interface Prefs {

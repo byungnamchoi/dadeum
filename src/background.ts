@@ -1,9 +1,5 @@
-import { STORAGE_KEYS, type Handoff, type HandoffField } from './core/domain';
-
-const MENU_ITEMS: Record<string, { title: string; field: HandoffField }> = {
-  'dadeum-draft': { title: '초안으로 다듬기', field: 'draft' },
-  'dadeum-context': { title: '받은 메시지로 넣기', field: 'context' },
-};
+import { STORAGE_KEYS } from './core/domain';
+import { handoffFromClick, MENU_ITEMS } from './core/handoff';
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
 
@@ -15,11 +11,10 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  const item = MENU_ITEMS[String(info.menuItemId)];
-  if (!item || !tab || !info.selectionText) return;
-  const { windowId } = tab;
-  chrome.sidePanel.open({ windowId }).catch(console.error);
-  const handoff: Handoff = { windowId, field: item.field, text: info.selectionText };
+  if (!tab) return;
+  const handoff = handoffFromClick(info, tab.windowId);
+  if (!handoff) return;
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch(console.error);
   chrome.storage.session.set({ [STORAGE_KEYS.handoff]: handoff }).catch(console.error);
 });
 

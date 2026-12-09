@@ -38,6 +38,18 @@ describe('parseHandoff', () => {
       text: '받은 메시지',
     });
     expect(parseHandoff({ windowId: 3, field: 'subject', text: 'x' })).toBeNull();
+    expect(parseHandoff({ windowId: 3, field: 'draft', text: 'x', channel: 'email' })).toEqual({
+      windowId: 3,
+      field: 'draft',
+      text: 'x',
+      channel: 'email',
+    });
+    expect(parseHandoff({ windowId: 3, field: 'draft', text: 'x', channel: 'fax' })).toEqual({
+      windowId: 3,
+      field: 'draft',
+      text: 'x',
+      channel: undefined,
+    });
     expect(parseHandoff(undefined)).toBeNull();
   });
 });
