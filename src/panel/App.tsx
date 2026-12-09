@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   AlertCircleIcon,
   ArrowUpIcon,
   CheckIcon,
   CopyIcon,
+  DiffIcon,
   KeyRoundIcon,
   SettingsIcon,
   SparklesIcon,
@@ -24,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   CHANNELS,
@@ -42,6 +44,7 @@ import {
   type RewriteRequest,
   type RewriteResult,
 } from '../core/domain';
+import { diffSegments, type Segment } from '../core/diff';
 import { errorState, NO_KEY } from '../core/response';
 import { requestRewrite } from './api';
 import {
@@ -516,6 +519,8 @@ function ResultView({
   onRevise: (instruction: string) => void;
 }) {
   const [copy, setCopy] = useState<{ status: CopyStatus }>({ status: 'idle' });
+  const [marked, setMarked] = useState(request.mode === 'proofread');
+  const segments = useMemo(() => (marked ? diffSegments(request.draft.trim(), text) : null), [marked, request.draft, text]);
 
   useEffect(() => {
     if (copy.status === 'idle') return;
@@ -540,7 +545,11 @@ function ResultView({
         <CardDescription role="status" className="text-xs">
           {COPY_UI[copy.status].tip}
         </CardDescription>
-        <CardAction>
+        <CardAction className="flex gap-1.5">
+          <Toggle variant="outline" size="sm" pressed={marked} onPressedChange={setMarked}>
+            <DiffIcon data-icon="inline-start" />
+            바뀐 부분
+          </Toggle>
           <Button
             type="button"
             variant={copied ? 'secondary' : 'outline'}
@@ -554,9 +563,17 @@ function ResultView({
         </CardAction>
       </CardHeader>
       <CardContent>
-        <p id="result-text" className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {text}
-        </p>
+        {segments ? (
+          <p id="result-diff" className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+            {segments.map((segment, i) => (
+              <DiffMark key={i} segment={segment} />
+            ))}
+          </p>
+        ) : (
+          <p id="result-text" className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+            {text}
+          </p>
+        )}
       </CardContent>
       {request.mode === 'rewrite' && <RevisionControls pending={pending} busy={busy} onRevise={onRevise} />}
       <Separator />
@@ -584,6 +601,38 @@ function ResultView({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const SPACE_MARK: Record<'added' | 'removed', { glyph: string; label: string; line: string }> = {
+  added: { glyph: '∨', label: '띄어쓰기 추가', line: '줄바꿈 추가' },
+  removed: { glyph: '⌒', label: '띄어쓰기 삭제', line: '줄바꿈 삭제' },
+};
+
+const MARK_STYLE = {
+  added: 'rounded-sm bg-emerald-500/15 text-foreground underline decoration-emerald-600/70 underline-offset-3 dark:bg-emerald-400/15 dark:decoration-emerald-400/70',
+  removed: 'rounded-sm bg-destructive/10 text-muted-foreground line-through decoration-destructive/70',
+};
+
+function DiffMark({ segment: { kind, text } }: { segment: Segment }) {
+  if (kind === 'same') return text;
+  const Tag = kind === 'added' ? 'ins' : 'del';
+  if (/\S/.test(text)) {
+    return (
+      <Tag className={MARK_STYLE[kind]}>
+        <span className="sr-only">[{kind === 'added' ? '추가' : '삭제'}] </span>
+        {text}
+      </Tag>
+    );
+  }
+  const mark = SPACE_MARK[kind];
+  const lineBreak = text.includes('\n');
+  return (
+    <Tag className={`${MARK_STYLE[kind]} px-px no-underline`} title={lineBreak ? mark.line : mark.label}>
+      <span className="sr-only">[{lineBreak ? mark.line : mark.label}]</span>
+      <span aria-hidden="true">{lineBreak ? '↵' : mark.glyph}</span>
+      {kind === 'added' && lineBreak && '\n'}
+    </Tag>
   );
 }
 

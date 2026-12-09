@@ -189,7 +189,7 @@ try {
   await page.getByRole('button', { name: '맞춤법만' }).click();
   await until(() => requests.length === 4, 'the proofread request');
   assert.ok(!requests[3].body.messages[0].content.includes(SAMPLES), 'proofread does not send style samples');
-  await resultText.waitFor();
+  await page.locator('#result-diff').waitFor();
   await page.reload();
   await page.getByRole('button', { name: '설정' }).click();
   assert.equal(await page.getByLabel('내 말투 샘플').inputValue(), SAMPLES);
@@ -237,9 +237,34 @@ try {
   assert.match(custom, /<revision>\n마감일을 맨 앞에\n<\/revision>/);
   await page.getByRole('button', { name: '맞춤법만' }).click();
   await until(() => requests.length === 8, 'the proofread request');
-  await page.waitForFunction((text) => document.querySelector('#result-text')?.textContent === text, RESULT.text);
+  await page.locator('#result-diff').waitFor();
   assert.equal(await page.getByRole('group', { name: '다시 고치기' }).count(), 0, 'no revisions on proofread results');
   step('revision chip sends the previous result and the instruction, keeps the old result while loading, then updates');
+
+  const marks = page.getByRole('button', { name: '바뀐 부분' });
+  await page.getByLabel('내 초안').fill(DRAFT);
+  await page.getByRole('button', { name: '다듬기' }).click();
+  await resultText.waitFor();
+  assert.equal(await marks.getAttribute('aria-pressed'), 'false', 'rewrite results start as plain text');
+  await page.getByRole('button', { name: '맞춤법만' }).click();
+  const diffView = page.locator('#result-diff');
+  await diffView.waitFor();
+  assert.equal(await marks.getAttribute('aria-pressed'), 'true', 'proofread results start marked');
+  assert.equal(await diffView.locator('del').filter({ hasText: '보낼께요' }).count(), 1);
+  assert.equal(await diffView.locator('ins').filter({ hasText: '보낼게요' }).count(), 1);
+  assert.match(await diffView.locator('ins').filter({ hasText: '보낼게요' }).innerText(), /\[추가\]/);
+  assert.ok((await diffView.locator('ins').allInnerTexts()).some((t) => t.includes('띄어쓰기 추가')));
+  const struck = await diffView.locator('del:not([title])').evaluateAll((els) =>
+    els.map((el) => getComputedStyle(el).textDecorationLine.includes('line-through')),
+  );
+  assert.ok(struck.length > 0 && struck.every(Boolean), 'removed words are struck through');
+  await page.getByRole('button', { name: '복사', exact: true }).click();
+  await page.getByRole('button', { name: '복사됨' }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), RESULT.text, '복사 copies the plain result');
+  await marks.click();
+  assert.equal(await resultText.innerText(), RESULT.text);
+  assert.equal(await diffView.count(), 0);
+  step('바뀐 부분 marks additions and removals (not by color alone) and 복사 still copies plain text');
 
   await page.getByRole('button', { name: '설정' }).click();
   await page.getByRole('button', { name: '키 삭제' }).click();
