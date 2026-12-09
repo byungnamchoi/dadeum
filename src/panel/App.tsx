@@ -20,6 +20,7 @@ import {
   CHANNELS,
   MODELS,
   MODES,
+  STYLE_SAMPLES_MAX,
   TONES,
   type Correction,
   type ErrorKind,
@@ -36,10 +37,12 @@ import {
   deleteApiKey,
   loadApiKey,
   loadPrefs,
+  loadStyleSamples,
   onHandoff,
   pendingHandoff,
   saveApiKey,
   savePrefs,
+  saveStyleSamples,
   takeHandoff,
 } from './chrome';
 
@@ -71,6 +74,7 @@ const SHORTCUT = /Mac/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl+↵';
 interface Loaded {
   prefs: Prefs;
   apiKey: string | null;
+  styleSamples: string;
   handoff: unknown;
 }
 
@@ -81,8 +85,8 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    Promise.all([loadPrefs(), loadApiKey(), pendingHandoff()]).then(
-      ([prefs, apiKey, handoff]) => setBoot({ kind: 'ready', prefs, apiKey, handoff }),
+    Promise.all([loadPrefs(), loadApiKey(), loadStyleSamples(), pendingHandoff()]).then(
+      ([prefs, apiKey, styleSamples, handoff]) => setBoot({ kind: 'ready', prefs, apiKey, styleSamples, handoff }),
       (err: unknown) => {
         console.error(err);
         setBoot({ kind: 'failed' });
@@ -124,10 +128,12 @@ function Panel({ loaded }: { loaded: Loaded }) {
   const [prefs, setPrefs] = useState(initialPrefs);
   const [savedKey, setSavedKey] = useState(initialKey);
   const [keyInput, setKeyInput] = useState('');
+  const [styleSamples, setStyleSamples] = useState(loaded.styleSamples);
   const [settingsOpen, setSettingsOpen] = useState(!initialKey);
   const [flash, setFlash] = useState<{ field: HandoffField } | null>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
   const keyRef = useRef<HTMLInputElement>(null);
+  const samplesRef = useRef<HTMLTextAreaElement>(null);
 
   const { state } = run;
   const loading = state.kind === 'loading';
@@ -151,7 +157,12 @@ function Panel({ loaded }: { loaded: Loaded }) {
   }
 
   function start(mode: Mode) {
-    void submit({ mode, draft, context, ...prefs });
+    void submit({ mode, draft, context, ...prefs, styleSamples });
+  }
+
+  function updateStyleSamples(text: string) {
+    setStyleSamples(text);
+    saveStyleSamples(text);
   }
 
   function updatePrefs(patch: Partial<Prefs>) {
@@ -282,6 +293,42 @@ function Panel({ loaded }: { loaded: Loaded }) {
                     ))}
                   </SelectContent>
                 </Select>
+              </Field>
+              <Field>
+                <div className="flex min-h-6 items-center justify-between gap-2">
+                  <FieldLabel htmlFor="style-samples">
+                    내 말투 샘플 <span className="font-normal text-muted-foreground">선택</span>
+                  </FieldLabel>
+                  {styleSamples && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        updateStyleSamples('');
+                        samplesRef.current?.focus();
+                      }}
+                    >
+                      비우기
+                    </Button>
+                  )}
+                </div>
+                <Textarea
+                  id="style-samples"
+                  ref={samplesRef}
+                  maxLength={STYLE_SAMPLES_MAX}
+                  aria-describedby="style-samples-help"
+                  placeholder="실제로 보낸 메시지 몇 개를 붙여 넣어 주세요"
+                  value={styleSamples}
+                  onChange={(e) => updateStyleSamples(e.target.value)}
+                  className="max-h-48 min-h-18 text-sm"
+                />
+                <FieldDescription id="style-samples-help" className="flex justify-between gap-3 text-xs">
+                  <span>다듬기 때 끝맺음, 길이, 줄바꿈 습관을 따라 해요. 내용은 옮기지 않아요.</span>
+                  <span className="shrink-0 tabular-nums">
+                    {styleSamples.length.toLocaleString()} / {STYLE_SAMPLES_MAX.toLocaleString()}
+                  </span>
+                </FieldDescription>
               </Field>
             </CardContent>
           </Card>

@@ -12,6 +12,7 @@ export interface RewriteRequest {
   tone: Tone;
   concise: boolean;
   model: ModelId;
+  styleSamples: string;
 }
 
 export interface Correction {
@@ -119,6 +120,13 @@ export const MODELS: Record<ModelId, ModelSpec> = {
   },
 };
 
-export const STORAGE_KEYS = { apiKey: 'apiKey', prefs: 'prefs', handoff: 'handoff' } as const;
+export const STORAGE_KEYS = {
+  apiKey: 'apiKey',
+  prefs: 'prefs',
+  styleSamples: 'styleSamples',
+  handoff: 'handoff',
+} as const;
+
+export const STYLE_SAMPLES_MAX = 2000;
 
 export const DEFAULT_PREFS: Prefs = { channel: 'slack', tone: 'neutral', concise: true, model: 'claude-opus-5-5' };

@@ -10,6 +10,7 @@ const base: RewriteRequest = {
   tone: 'neutral',
   concise: true,
   model: 'claude-opus-5-5',
+  styleSamples: '',
 };
 
 describe('requestParams', () => {

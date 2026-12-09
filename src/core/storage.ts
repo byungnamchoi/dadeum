@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CHANNELS, DEFAULT_PREFS, MODELS, TONES, type Channel, type Handoff, type ModelId, type Prefs, type Tone } from './domain';
+import { CHANNELS, DEFAULT_PREFS, MODELS, STYLE_SAMPLES_MAX, TONES, type Channel, type Handoff, type ModelId, type Prefs, type Tone } from './domain';
 
 const ids = <K extends string>(registry: Record<K, unknown>) => Object.keys(registry) as [K, ...K[]];
 
@@ -25,6 +25,10 @@ export function parsePrefs(raw: unknown): Prefs {
 export function parseHandoff(raw: unknown): Handoff | null {
   const parsed = HandoffSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
+}
+
+export function parseStyleSamples(raw: unknown): string {
+  return typeof raw === 'string' ? raw.slice(0, STYLE_SAMPLES_MAX) : '';
 }
 
 export function parseApiKey(raw: unknown): string | null {

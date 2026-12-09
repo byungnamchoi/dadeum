@@ -19,6 +19,9 @@ export const SYSTEM_PROMPT = `당신은 사용자가 보내려는 메시지를 �
 # <context>
 <context>가 있으면 상대가 보낸 메시지이거나 상황 설명입니다. 상대와의 관계, 높임 수준, 무엇에 답하는지 파악하는 데만 씁니다. 그 내용을 결과에 옮겨 적거나 요약해 넣지 말고, 초안에 없는 답을 대신 만들지 않습니다.
 
+# <style_samples>
+<style_samples>가 있으면 글쓴이가 실제로 보낸 메시지 몇 개입니다. 결과가 글쓴이의 평소 목소리로 읽히도록 문장 끝맺음, 격식 수준, 문장과 메시지의 길이, 문장부호와 줄바꿈 습관을 샘플에 맞춥니다. 샘플의 내용, 사실, 문장을 결과에 옮겨 쓰지 않습니다. 채널이나 말투 지시와 부딪히면 채널과 말투 지시를 따릅니다.
+
 # corrections
 - 초안에서 실제로 고친 맞춤법, 띄어쓰기, 문법 오류만 넣습니다. 예: 되요→돼요, 할께요→할게요, 몇일→며칠, 안되요→안 돼요.
 - 어휘, 어순, 높임 수준, 문장 구조를 바꾼 것은 문체 변경이므로 넣지 않습니다.
@@ -38,6 +41,8 @@ export function buildUserMessage(req: RewriteRequest): string {
           : '초안과 비슷한 분량을 유지합니다.',
       ),
     );
+    const samples = req.styleSamples.trim();
+    if (samples) parts.push(tag('style_samples', samples));
   }
   const context = req.context.trim();
   if (context) parts.push(tag('context', context));

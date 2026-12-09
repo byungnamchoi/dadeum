@@ -1,5 +1,5 @@
 import { STORAGE_KEYS, type Handoff, type Prefs } from '../core/domain';
-import { parseApiKey, parseHandoff, parsePrefs } from '../core/storage';
+import { parseApiKey, parseHandoff, parsePrefs, parseStyleSamples } from '../core/storage';
 
 export async function loadPrefs(): Promise<Prefs> {
   const { [STORAGE_KEYS.prefs]: raw } = await chrome.storage.local.get(STORAGE_KEYS.prefs);
@@ -8,6 +8,18 @@ export async function loadPrefs(): Promise<Prefs> {
 
 export function savePrefs(prefs: Prefs) {
   chrome.storage.local.set({ [STORAGE_KEYS.prefs]: prefs }).catch(console.error);
+}
+
+export async function loadStyleSamples(): Promise<string> {
+  const { [STORAGE_KEYS.styleSamples]: raw } = await chrome.storage.local.get(STORAGE_KEYS.styleSamples);
+  return parseStyleSamples(raw);
+}
+
+export function saveStyleSamples(text: string) {
+  const write = text
+    ? chrome.storage.local.set({ [STORAGE_KEYS.styleSamples]: text })
+    : chrome.storage.local.remove(STORAGE_KEYS.styleSamples);
+  write.catch(console.error);
 }
 
 export async function loadApiKey(): Promise<string | null> {

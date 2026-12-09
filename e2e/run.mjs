@@ -168,6 +168,29 @@ try {
   await page.getByRole('button', { name: '설정' }).click();
   step('model choice: Haiku request has its model id, no fallbacks and no fallback beta; choice persists');
 
+  const SAMPLES = '넵 확인했어요!\n내일 오전까지 공유드릴게요~';
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByLabel('내 말투 샘플').fill(SAMPLES);
+  await page.getByText(`${SAMPLES.length} / 2,000`).waitFor();
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByLabel('내 초안').fill(DRAFT);
+  await page.getByRole('button', { name: '다듬기' }).click();
+  await until(() => requests.length === 3, 'the rewrite request with samples');
+  assert.ok(requests[2].body.messages[0].content.includes(`<style_samples>\n${SAMPLES}\n</style_samples>`));
+  await resultText.waitFor();
+  await page.getByRole('button', { name: '맞춤법만' }).click();
+  await until(() => requests.length === 4, 'the proofread request');
+  assert.ok(!requests[3].body.messages[0].content.includes(SAMPLES), 'proofread does not send style samples');
+  await resultText.waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: '설정' }).click();
+  assert.equal(await page.getByLabel('내 말투 샘플').inputValue(), SAMPLES);
+  await page.getByRole('button', { name: '비우기' }).click();
+  assert.equal(await page.getByLabel('내 말투 샘플').inputValue(), '');
+  await page.waitForFunction(() => chrome.storage.local.get('styleSamples').then((r) => !('styleSamples' in r)));
+  await page.getByRole('button', { name: '설정' }).click();
+  step('style samples: sent with 다듬기, not with 맞춤법만, persist, and 비우기 removes them');
+
   await page.getByRole('button', { name: '설정' }).click();
   await page.getByRole('button', { name: '키 삭제' }).click();
   await page.getByText('저장된 키가 없어요.').waitFor();

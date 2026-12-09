@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS } from '../src/core/domain';
-import { parseApiKey, parseHandoff, parsePrefs } from '../src/core/storage';
+import { DEFAULT_PREFS, STYLE_SAMPLES_MAX } from '../src/core/domain';
+import { parseApiKey, parseHandoff, parsePrefs, parseStyleSamples } from '../src/core/storage';
 
 describe('parsePrefs', () => {
   it('keeps valid saved choices', () => {
@@ -39,6 +39,15 @@ describe('parseHandoff', () => {
     });
     expect(parseHandoff({ windowId: 3, field: 'subject', text: 'x' })).toBeNull();
     expect(parseHandoff(undefined)).toBeNull();
+  });
+});
+
+describe('parseStyleSamples', () => {
+  it('keeps text up to the cap and reads anything else as empty', () => {
+    expect(parseStyleSamples('넵 알겠습니다\n')).toBe('넵 알겠습니다\n');
+    expect(parseStyleSamples('가'.repeat(STYLE_SAMPLES_MAX + 5))).toHaveLength(STYLE_SAMPLES_MAX);
+    expect(parseStyleSamples(undefined)).toBe('');
+    expect(parseStyleSamples(42)).toBe('');
   });
 });
 

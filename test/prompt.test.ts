@@ -10,6 +10,7 @@ const base: RewriteRequest = {
   tone: 'polite',
   concise: false,
   model: 'claude-opus-5-5',
+  styleSamples: '',
 };
 
 const channels = Object.keys(CHANNELS) as Channel[];
@@ -43,6 +44,15 @@ describe('buildUserMessage', () => {
     for (const t of tones) expect(msg).not.toContain(TONES[t].prompt);
     expect(msg).not.toContain('<length>');
     expect(msg).toContain('맞춤법, 띄어쓰기, 문법 오류만');
+  });
+
+  it('sends style samples in rewrite mode only, and only when there are some', () => {
+    const samples = '넵 확인했습니다!\n내일 오전까지 공유드릴게요~';
+    const rewrite = buildUserMessage({ ...base, styleSamples: `  ${samples}\n` });
+    expect(rewrite).toContain(`<style_samples>\n${samples}\n</style_samples>`);
+    expect(rewrite.indexOf('<style_samples>')).toBeLessThan(rewrite.indexOf('<draft>'));
+    expect(buildUserMessage({ ...base, mode: 'proofread', styleSamples: samples })).not.toContain(samples);
+    expect(buildUserMessage({ ...base, styleSamples: ' \n ' })).not.toContain('<style_samples>\n');
   });
 
   it('includes the received message as context only when there is one', () => {
