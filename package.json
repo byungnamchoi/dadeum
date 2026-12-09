@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "npm run build && node e2e/run.mjs",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "preview": "npm run build && node scripts/preview.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
