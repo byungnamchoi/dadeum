@@ -211,7 +211,7 @@ async function init() {
   ui.concise.checked = prefs.concise;
 
   ui.compose.addEventListener('change', () => {
-    void chrome.storage.local.set({ [STORAGE_KEYS.prefs]: currentPrefs() });
+    chrome.storage.local.set({ [STORAGE_KEYS.prefs]: currentPrefs() }).catch(console.error);
   });
   ui.compose.addEventListener('input', syncActions);
   ui.compose.addEventListener('keydown', (event) => {
@@ -250,7 +250,7 @@ async function init() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     const change = changes[STORAGE_KEYS.handoff];
-    if (area === 'session' && change?.newValue) void applyHandoff(change.newValue);
+    if (area === 'session' && change?.newValue) applyHandoff(change.newValue).catch(console.error);
   });
 
   if (!(await showKeyStatus())) openSettings();
