@@ -1,0 +1,101 @@
+export type Channel = 'email' | 'slack' | 'kakao';
+export type Tone = 'polite' | 'neutral' | 'friendly';
+export type Mode = 'rewrite' | 'proofread';
+
+export interface RewriteRequest {
+  mode: Mode;
+  draft: string;
+  context: string;
+  channel: Channel;
+  tone: Tone;
+  concise: boolean;
+}
+
+export interface Correction {
+  before: string;
+  after: string;
+  reason: string;
+}
+
+export interface RewriteResult {
+  text: string;
+  corrections: Correction[];
+}
+
+export type ErrorKind = 'no-key' | 'auth' | 'rate-limit' | 'network' | 'refusal' | 'truncated' | 'other';
+
+export type PanelState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'done'; result: RewriteResult }
+  | { kind: 'error'; error: ErrorKind; message: string };
+
+export type HandoffField = 'draft' | 'context';
+
+export interface Handoff {
+  windowId: number;
+  field: HandoffField;
+  text: string;
+}
+
+export interface Prefs {
+  channel: Channel;
+  tone: Tone;
+  concise: boolean;
+}
+
+interface Option {
+  label: string;
+  prompt: string;
+}
+
+export const CHANNELS: Record<Channel, Option> = {
+  email: {
+    label: '이메일',
+    prompt:
+      '이메일입니다. 첫머리에 짧은 인사 한 줄, 끝에 짧은 맺음말 한 줄을 둡니다. 상대 이름은 초안이나 <context>에 나올 때만 씁니다. ' +
+      '단락은 짧게 나누고 한국 직장에서 실제로 주고받는 메일 정도의 격식을 지킵니다. 제목과 서명은 초안에 있을 때만 남깁니다.',
+  },
+  slack: {
+    label: '슬랙',
+    prompt:
+      '슬랙 메시지입니다. 인사 블록이나 맺음말 없이 바로 용건부터 씁니다. 한두 문장이나 짧은 줄 몇 개로, 동료에게 업무 메신저로 보내는 말투입니다.',
+  },
+  kakao: {
+    label: '카카오톡',
+    prompt:
+      '카카오톡 메시지입니다. 짧은 대화체 문장을 줄바꿈으로 나누고 한 줄에 한 가지 말만 담습니다. 문어체와 긴 문장을 피합니다.',
+  },
+};
+
+export const TONES: Record<Tone, Option> = {
+  polite: {
+    label: '정중하게',
+    prompt:
+      '정중하게: 윗사람이나 외부 사람에게 보내는 존댓말입니다. 합쇼체와 해요체를 자연스럽게 섞되, 몸을 지나치게 낮추거나 높임을 겹치지 않습니다.',
+  },
+  neutral: {
+    label: '담백하게',
+    prompt: '담백하게: 해요체 존댓말로, 감정 표현과 꾸밈을 줄이고 사실과 요청을 또렷하게 씁니다.',
+  },
+  friendly: {
+    label: '친근하게',
+    prompt:
+      '친근하게: 부드럽고 편한 말투입니다. 초안이 반말이면 반말을, 존댓말이면 편한 해요체를 씁니다. 딱딱한 표현은 풀어 씁니다.',
+  },
+};
+
+export const MODES: Record<Mode, Option> = {
+  rewrite: {
+    label: '다듬기',
+    prompt: '초안을 아래 채널과 말투에 맞게 다듬어 text에 넣으세요. 맞춤법, 띄어쓰기, 문법도 함께 바로잡습니다.',
+  },
+  proofread: {
+    label: '맞춤법만',
+    prompt:
+      '맞춤법, 띄어쓰기, 문법 오류만 고치세요. 단어 선택, 어순, 말투, 문장 구조, 줄바꿈은 그대로 둡니다. ' +
+      'text는 초안에 corrections의 수정만 적용한 결과입니다. 고칠 것이 없으면 초안을 그대로 돌려줍니다.',
+  },
+};
+
+export const DEFAULT_PREFS: Prefs = { channel: 'slack', tone: 'neutral', concise: true };
