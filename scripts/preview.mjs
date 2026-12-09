@@ -7,26 +7,7 @@ const ROOT = fileURLToPath(new URL('../dist/panel/', import.meta.url));
 const PORT = Number(process.env.PORT ?? 5173);
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.map': 'application/json' };
 
-const SHIM = `<script>
-(() => {
-  const area = (store) => ({
-    async get(key) {
-      const raw = store.getItem('dadeum:' + key);
-      return raw === null ? {} : { [key]: JSON.parse(raw) };
-    },
-    async set(items) {
-      for (const [k, v] of Object.entries(items)) store.setItem('dadeum:' + k, JSON.stringify(v));
-    },
-    async remove(key) {
-      store.removeItem('dadeum:' + key);
-    },
-  });
-  globalThis.chrome = {
-    storage: { local: area(localStorage), session: area(sessionStorage), onChanged: { addListener() {} } },
-    windows: { getCurrent: async () => ({ id: 1 }) },
-  };
-})();
-</script>`;
+const SHIM = `<script>${await readFile(new URL('./chrome-shim.js', import.meta.url), 'utf8')}</script>`;
 
 createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;

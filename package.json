@@ -9,7 +9,9 @@
     "test": "vitest run",
     "e2e": "npm run build && node e2e/run.mjs",
     "icons": "node scripts/icons.mjs",
-    "preview": "npm run build && node scripts/preview.mjs"
+    "preview": "npm run build && node scripts/preview.mjs",
+    "pages": "npm run build && node scripts/pages.mjs",
+    "deploy:pages": "npm run pages && sh scripts/deploy-pages.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
