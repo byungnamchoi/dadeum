@@ -55,25 +55,37 @@ const ERROR_UI: Record<ErrorKind, { action: 'settings' | 'retry' | null; variant
 const LOAD_FAILED: ErrorState = {
   kind: 'error',
   error: 'other',
-  message: '패널을 불러오지 못했어요. 패널을 닫았다 다시 열어 주세요.',
+  message: '패널을 불러오지 못했어요. 다시 시도해 주세요.',
 };
 
 const SHORTCUT = /Mac/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl+↵';
 
-type Boot = { kind: 'loading' } | { kind: 'ready'; prefs: Prefs; apiKey: string | null } | { kind: 'failed' };
+interface Loaded {
+  prefs: Prefs;
+  apiKey: string | null;
+  handoff: unknown;
+}
+
+type Boot = { kind: 'loading' } | ({ kind: 'ready' } & Loaded) | { kind: 'failed' };
 
 export function App() {
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    Promise.all([loadPrefs(), loadApiKey()]).then(
-      ([prefs, apiKey]) => setBoot({ kind: 'ready', prefs, apiKey }),
+    Promise.all([loadPrefs(), loadApiKey(), pendingHandoff()]).then(
+      ([prefs, apiKey, handoff]) => setBoot({ kind: 'ready', prefs, apiKey, handoff }),
       (err: unknown) => {
         console.error(err);
         setBoot({ kind: 'failed' });
       },
     );
-  }, []);
+  }, [attempt]);
+
+  function retry() {
+    setBoot({ kind: 'loading' });
+    setAttempt((n) => n + 1);
+  }
 
   switch (boot.kind) {
     case 'loading':
@@ -81,11 +93,11 @@ export function App() {
     case 'failed':
       return (
         <Shell>
-          <ErrorView state={LOAD_FAILED} onAction={() => {}} />
+          <ErrorView state={LOAD_FAILED} onAction={retry} />
         </Shell>
       );
     case 'ready':
-      return <Panel initialPrefs={boot.prefs} initialKey={boot.apiKey} />;
+      return <Panel loaded={boot} />;
   }
 }
 
@@ -93,7 +105,8 @@ function Shell({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-3 pb-6 break-keep">{children}</div>;
 }
 
-function Panel({ initialPrefs, initialKey }: { initialPrefs: Prefs; initialKey: string | null }) {
+function Panel({ loaded }: { loaded: Loaded }) {
+  const { prefs: initialPrefs, apiKey: initialKey } = loaded;
   const [run, setRun] = useState<{ state: PanelState; request: RewriteRequest | null }>({
     state: { kind: 'idle' },
     request: null,
@@ -177,15 +190,9 @@ function Panel({ initialPrefs, initialKey }: { initialPrefs: Prefs; initialKey: 
     }
 
     if (!initialKey) keyRef.current?.focus();
-    const stop = onHandoff((raw) => applyHandoff(raw).catch(console.error));
-    pendingHandoff()
-      .then(applyHandoff)
-      .catch((err: unknown) => {
-        console.error(err);
-        setRun({ state: LOAD_FAILED, request: null });
-      });
-    return stop;
-  }, [initialKey]);
+    applyHandoff(loaded.handoff).catch(console.error);
+    return onHandoff((raw) => applyHandoff(raw).catch(console.error));
+  }, [loaded]);
 
   useEffect(() => {
     if (!flash) return;

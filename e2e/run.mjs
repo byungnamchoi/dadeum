@@ -147,6 +147,23 @@ try {
   await page.getByText('저장된 키가 없어요.').waitFor();
   step('키 삭제 removes the saved key and it stays removed after reload');
 
+  const bootPage = await context.newPage();
+  await bootPage.addInitScript(() => {
+    const local = chrome.storage.local;
+    const get = local.get.bind(local);
+    let failures = 1;
+    local.get = (...args) => (failures-- > 0 ? Promise.reject(new Error('e2e: storage unavailable')) : get(...args));
+  });
+  await bootPage.goto(`${origin}/panel/panel.html`);
+  const bootAlert = bootPage.getByRole('alert');
+  await bootAlert.waitFor();
+  assert.match(await bootAlert.innerText(), /패널을 불러오지 못했어요/);
+  await bootAlert.getByRole('button', { name: '다시 시도' }).click();
+  await bootPage.getByLabel('내 초안').waitFor();
+  assert.equal(await bootPage.getByRole('alert').count(), 0);
+  await bootPage.close();
+  step('boot failure shows an error whose "다시 시도" loads the panel');
+
   assert.deepEqual(consoleErrors, [], 'no console errors on the panel page');
   step('no console errors');
   console.log('\ne2e passed');
