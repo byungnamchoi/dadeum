@@ -4,12 +4,14 @@ import {
   AlertCircleIcon,
   ArrowUpIcon,
   CheckIcon,
+  ChevronRightIcon,
   CopyIcon,
   DiffIcon,
   KeyRoundIcon,
   SettingsIcon,
   SparklesIcon,
   Trash2Icon,
+  XIcon,
 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -30,6 +32,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   CHANNELS,
   MODELS,
+  HISTORY_MAX,
   MODES,
   REVISIONS,
   STYLE_SAMPLES_MAX,
@@ -37,6 +40,7 @@ import {
   type Channel,
   type ErrorKind,
   type HandoffField,
+  type HistoryEntry,
   type Mode,
   type ModelId,
   type PanelState,
@@ -45,11 +49,13 @@ import {
   type RewriteResult,
 } from '../core/domain';
 import { diffSegments, type Segment } from '../core/diff';
+import { addHistory, historyEntry, removeHistory } from '../core/history';
 import { errorState, NO_KEY } from '../core/response';
 import { requestRewrite } from './api';
 import {
   deleteApiKey,
   loadApiKey,
+  loadHistory,
   loadPrefs,
   loadStyleSamples,
   onHandoff,
@@ -58,6 +64,7 @@ import {
   savePrefs,
   saveStyleSamples,
   takeHandoff,
+  updateHistory,
 } from './chrome';
 
 type ErrorState = Extract<PanelState, { kind: 'error' }>;
@@ -89,6 +96,7 @@ interface Loaded {
   prefs: Prefs;
   apiKey: string | null;
   styleSamples: string;
+  history: HistoryEntry[];
   handoff: unknown;
 }
 
@@ -99,8 +107,9 @@ export function App() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    Promise.all([loadPrefs(), loadApiKey(), loadStyleSamples(), pendingHandoff()]).then(
-      ([prefs, apiKey, styleSamples, handoff]) => setBoot({ kind: 'ready', prefs, apiKey, styleSamples, handoff }),
+    Promise.all([loadPrefs(), loadApiKey(), loadStyleSamples(), loadHistory(), pendingHandoff()]).then(
+      ([prefs, apiKey, styleSamples, history, handoff]) =>
+        setBoot({ kind: 'ready', prefs, apiKey, styleSamples, history, handoff }),
       (err: unknown) => {
         console.error(err);
         setBoot({ kind: 'failed' });
@@ -143,6 +152,8 @@ function Panel({ loaded }: { loaded: Loaded }) {
   const [savedKey, setSavedKey] = useState(initialKey);
   const [keyInput, setKeyInput] = useState('');
   const [styleSamples, setStyleSamples] = useState(loaded.styleSamples);
+  const [history, setHistory] = useState(loaded.history);
+  const [restored, setRestored] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(!initialKey);
   const [flash, setFlash] = useState<{ field: HandoffField } | null>(null);
   const [autoChannel, setAutoChannel] = useState<Channel | null>(null);
@@ -168,10 +179,33 @@ function Panel({ loaded }: { loaded: Loaded }) {
       const apiKey = await loadApiKey();
       if (!apiKey) return show(NO_KEY);
       show({ kind: 'loading', result: current });
-      show(await requestRewrite(apiKey, next));
+      const answer = await requestRewrite(apiKey, next);
+      show(answer);
+      if (answer.kind === 'done') {
+        const entry = historyEntry(next, answer.result, crypto.randomUUID(), Date.now());
+        changeHistory((list) => addHistory(list, entry));
+      }
     } catch (err) {
       show(errorState(err));
     }
+  }
+
+  function changeHistory(change: (list: HistoryEntry[]) => HistoryEntry[]) {
+    updateHistory(change).then(setHistory, console.error);
+  }
+
+  function restore(entry: HistoryEntry) {
+    if (loading) return;
+    const { mode, draft, context, channel, tone, concise, result } = entry;
+    setDraft(draft);
+    setContext(context);
+    setAutoChannel(null);
+    updatePrefs({ channel, tone, concise });
+    setRun({
+      state: { kind: 'done', result },
+      request: { mode, draft, context, channel, tone, concise, model: prefs.model, styleSamples },
+    });
+    setRestored((n) => n + 1);
   }
 
   function revise(instruction: string) {
@@ -426,6 +460,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
         )}
         {shown && request && (
           <ResultView
+            key={restored}
             result={shown}
             request={request}
             pending={loading ? (request.revision?.instruction ?? null) : null}
@@ -434,6 +469,22 @@ function Panel({ loaded }: { loaded: Loaded }) {
           />
         )}
       </section>
+
+      {history.length > 0 && (
+        <HistoryView
+          entries={history}
+          busy={loading}
+          onRestore={restore}
+          onRemove={(id) => {
+            changeHistory((list) => removeHistory(list, id));
+            if (history.length === 1) draftRef.current?.focus();
+          }}
+          onClear={() => {
+            changeHistory(() => []);
+            draftRef.current?.focus();
+          }}
+        />
+      )}
     </Shell>
   );
 }
@@ -699,6 +750,76 @@ function RevisionControls({
         </Button>
       </form>
     </CardContent>
+  );
+}
+
+const TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' });
+
+function HistoryView({
+  entries,
+  busy,
+  onRestore,
+  onRemove,
+  onClear,
+}: {
+  entries: HistoryEntry[];
+  busy: boolean;
+  onRestore: (entry: HistoryEntry) => void;
+  onRemove: (id: string) => void;
+  onClear: () => void;
+}) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  return (
+    <Collapsible className="flex flex-col gap-2 border-t pt-3">
+      <CollapsibleTrigger
+        ref={triggerRef}
+        render={<Button variant="ghost" size="sm" className="group/history -ml-2 self-start" />}
+      >
+        <ChevronRightIcon
+          data-icon="inline-start"
+          className="transition-transform group-data-[panel-open]/history:rotate-90"
+        />
+        최근 결과
+        <Badge variant="secondary">{entries.length}</Badge>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">최근 {HISTORY_MAX}개까지 보관해요. Chrome을 닫으면 지워져요.</p>
+          <Button type="button" variant="ghost" size="xs" className="shrink-0 text-destructive" onClick={onClear}>
+            모두 지우기
+          </Button>
+        </div>
+        <ul aria-label="최근 결과 목록" className="flex flex-col gap-1">
+          {entries.map((entry) => (
+            <li key={entry.id} className="flex items-start gap-1">
+              <button
+                type="button"
+                aria-disabled={busy || undefined}
+                onClick={() => onRestore(entry)}
+                className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:opacity-50"
+              >
+                <span className="line-clamp-2 text-sm break-words">{entry.excerpt}</span>
+                <span className="text-xs text-muted-foreground">
+                  {[TIME_FORMAT.format(entry.time), MODES[entry.mode].label, CHANNELS[entry.channel].label, TONES[entry.tone].label].join(' · ')}
+                </span>
+              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`삭제: ${entry.excerpt}`}
+                onClick={() => {
+                  onRemove(entry.id);
+                  if (entries.length > 1) triggerRef.current?.focus();
+                }}
+              >
+                <XIcon aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

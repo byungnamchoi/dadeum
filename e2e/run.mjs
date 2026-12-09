@@ -266,6 +266,53 @@ try {
   assert.equal(await diffView.count(), 0);
   step('바뀐 부분 marks additions and removals (not by color alone) and 복사 still copies plain text');
 
+  await page.getByLabel('받은 메시지 / 상황').fill('거래처: 견적서 언제 받을 수 있을까요?');
+  await page.getByLabel('내 초안').fill('견적서 내일 오전중에 보낼께요');
+  await page.getByRole('button', { name: '이메일' }).click();
+  await page.getByRole('button', { name: '정중하게', exact: true }).click();
+  await page.getByRole('button', { name: '다듬기' }).click();
+  await until(() => requests.length === 11, 'the request to remember');
+  await resultText.waitFor();
+  const historyToggle = page.getByRole('button', { name: /최근 결과/ });
+  await historyToggle.click();
+  const entries = page.getByRole('list', { name: '최근 결과 목록' }).getByRole('listitem');
+  await entries.first().waitFor();
+  assert.equal(await entries.count(), 10, 'keeps the last 10 results');
+  assert.match(await entries.first().innerText(), /다듬기 · 이메일 · 정중하게/, 'newest first');
+  await page.getByText('Chrome을 닫으면 지워져요').waitFor();
+  const stored = await worker.evaluate(async () => ({
+    session: (await chrome.storage.session.get('history')).history,
+    local: await chrome.storage.local.get(null),
+  }));
+  assert.equal(stored.session.length, 10);
+  assert.equal(stored.session[0].context, '거래처: 견적서 언제 받을 수 있을까요?');
+  assert.deepEqual(Object.keys(stored.local).sort(), ['apiKey', 'prefs'], 'history never reaches chrome.storage.local');
+  assert.ok(!JSON.stringify(stored.local).includes(RESULT.text.slice(0, 10)), 'no result text in chrome.storage.local');
+
+  await page.getByRole('button', { name: '카카오톡', exact: true }).click();
+  await page.getByRole('button', { name: '친근하게', exact: true }).click();
+  await page.getByLabel('받은 메시지 / 상황').fill('');
+  await page.getByLabel('내 초안').fill('다른 초안');
+  await page.getByRole('button', { name: '맞춤법만', exact: true }).click();
+  await until(() => requests.length === 12, 'a newer result');
+  await page.locator('#result-diff').waitFor();
+  await entries.nth(1).getByRole('button').first().click();
+  assert.equal(await page.getByLabel('내 초안').inputValue(), '견적서 내일 오전중에 보낼께요');
+  assert.equal(await page.getByLabel('받은 메시지 / 상황').inputValue(), '거래처: 견적서 언제 받을 수 있을까요?');
+  assert.equal(await page.getByRole('button', { name: '이메일', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.getByRole('button', { name: '정중하게', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await resultText.innerText(), RESULT.text, 'restores the result as a rewrite result');
+  assert.equal(await page.getByRole('group', { name: '다시 고치기' }).count(), 1);
+  assert.equal(requests.length, 12, 'restoring makes no request');
+
+  await entries.first().getByRole('button', { name: /^삭제: / }).click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="최근 결과 목록"]')?.children.length === 9);
+  assert.match(await entries.first().innerText(), /다듬기 · 이메일 · 정중하게/, 'the deleted entry is gone, the rest keep their order');
+  await page.getByRole('button', { name: '모두 지우기' }).click();
+  await historyToggle.waitFor({ state: 'detached' });
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.session.get('history')), {});
+  step('최근 결과 lists results newest first, restores one, deletes one and all, and lives only in chrome.storage.session');
+
   await page.getByRole('button', { name: '설정' }).click();
   await page.getByRole('button', { name: '키 삭제' }).click();
   await page.getByText('저장된 키가 없어요.').waitFor();

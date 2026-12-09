@@ -1,5 +1,5 @@
-import { STORAGE_KEYS, type Handoff, type Prefs } from '../core/domain';
-import { parseApiKey, parseHandoff, parsePrefs, parseStyleSamples } from '../core/storage';
+import { STORAGE_KEYS, type Handoff, type HistoryEntry, type Prefs } from '../core/domain';
+import { parseApiKey, parseHandoff, parseHistory, parsePrefs, parseStyleSamples } from '../core/storage';
 
 export async function loadPrefs(): Promise<Prefs> {
   const { [STORAGE_KEYS.prefs]: raw } = await chrome.storage.local.get(STORAGE_KEYS.prefs);
@@ -35,6 +35,18 @@ export async function saveApiKey(input: string): Promise<string | null> {
 
 export async function deleteApiKey(): Promise<void> {
   await chrome.storage.local.remove(STORAGE_KEYS.apiKey);
+}
+
+export async function loadHistory(): Promise<HistoryEntry[]> {
+  const { [STORAGE_KEYS.history]: raw } = await chrome.storage.session.get(STORAGE_KEYS.history);
+  return parseHistory(raw);
+}
+
+export async function updateHistory(change: (list: HistoryEntry[]) => HistoryEntry[]): Promise<HistoryEntry[]> {
+  const next = change(await loadHistory());
+  if (next.length) await chrome.storage.session.set({ [STORAGE_KEYS.history]: next });
+  else await chrome.storage.session.remove(STORAGE_KEYS.history);
+  return next;
 }
 
 export async function pendingHandoff(): Promise<unknown> {

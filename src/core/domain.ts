@@ -32,6 +32,19 @@ export interface RewriteResult {
   corrections: Correction[];
 }
 
+export interface HistoryEntry {
+  id: string;
+  time: number;
+  mode: Mode;
+  channel: Channel;
+  tone: Tone;
+  concise: boolean;
+  excerpt: string;
+  draft: string;
+  context: string;
+  result: RewriteResult;
+}
+
 export type ErrorKind = 'no-key' | 'auth' | 'rate-limit' | 'network' | 'refusal' | 'truncated' | 'other';
 
 export type PanelState =
@@ -140,8 +153,10 @@ export const STORAGE_KEYS = {
   prefs: 'prefs',
   styleSamples: 'styleSamples',
   handoff: 'handoff',
+  history: 'history',
 } as const;
 
 export const STYLE_SAMPLES_MAX = 2000;
+export const HISTORY_MAX = 10;
 
 export const DEFAULT_PREFS: Prefs = { channel: 'slack', tone: 'neutral', concise: true, model: 'claude-opus-5-5' };
