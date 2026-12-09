@@ -10,7 +10,7 @@ import {
   type Prefs,
   type RewriteRequest,
 } from '../core/domain';
-import { NO_KEY } from '../core/response';
+import { errorState, NO_KEY } from '../core/response';
 import { parseApiKey, parseHandoff, parsePrefs } from '../core/storage';
 import { requestRewrite } from './api';
 
@@ -154,11 +154,15 @@ function correctionsView(corrections: Correction[]): Node {
 
 async function run(req: RewriteRequest) {
   lastRequest = req;
-  const { [STORAGE_KEYS.apiKey]: raw } = await chrome.storage.local.get(STORAGE_KEYS.apiKey);
-  const apiKey = parseApiKey(raw);
-  if (!apiKey) return render(NO_KEY);
-  render({ kind: 'loading' });
-  render(await requestRewrite(apiKey, req));
+  try {
+    const { [STORAGE_KEYS.apiKey]: raw } = await chrome.storage.local.get(STORAGE_KEYS.apiKey);
+    const apiKey = parseApiKey(raw);
+    if (!apiKey) return render(NO_KEY);
+    render({ kind: 'loading' });
+    render(await requestRewrite(apiKey, req));
+  } catch (err) {
+    render(errorState(err));
+  }
 }
 
 function retry() {
@@ -186,7 +190,7 @@ async function applyHandoff(raw: unknown) {
   await chrome.storage.session.remove(STORAGE_KEYS.handoff);
   const target = handoff.field === 'draft' ? ui.draft : ui.context;
   target.value = handoff.text;
-  target.focus();
+  ui.draft.focus();
   target.classList.remove('filled');
   void target.offsetWidth;
   target.classList.add('filled');

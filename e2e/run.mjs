@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const extensionPath = new URL('../dist', import.meta.url).pathname;
+const API_KEY = 'sk-ant-e2e-0000-test';
+const DRAFT = '내일 회의 3시로 옮겨도 될까요 자료는 오전중에 보낼께요';
+const RESULT = {
+  text: '내일 회의를 3시로 옮겨도 될까요?\n자료는 오전 중에 보낼게요.',
+  corrections: [{ before: '보낼께요', after: '보낼게요', reason: '‘-ㄹ게요’가 표준어예요' }],
+};
+const CANNED = {
+  id: 'msg_e2e',
+  type: 'message',
+  role: 'assistant',
+  model: 'claude-opus-5-5',
+  content: [{ type: 'text', text: JSON.stringify(RESULT) }],
+  stop_reason: 'end_turn',
+  stop_sequence: null,
+  stop_details: null,
+  usage: { input_tokens: 812, output_tokens: 64 },
+};
+
+const step = (name) => console.log(`  ok  ${name}`);
+
+const userDataDir = await mkdtemp(path.join(tmpdir(), 'dadeum-e2e-'));
+const context = await chromium.launchPersistentContext(userDataDir, {
+  channel: 'chromium',
+  headless: true,
+  args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+});
+
+try {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  const extensionId = new URL(worker.url()).host;
+  step(`extension loaded, service worker running (id ${extensionId})`);
+
+  const wiring = await worker.evaluate(async () => {
+    const exists = (id) => chrome.contextMenus.update(id, {}).then(() => true, () => false);
+    const ids = ['dadeum-draft', 'dadeum-context'];
+    for (let tries = 0; tries < 50 && !(await Promise.all(ids.map(exists))).every(Boolean); tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const menus = [];
+    for (const id of ids) if (await exists(id)) menus.push(id);
+    const behavior = await chrome.sidePanel.getPanelBehavior();
+    const commands = await chrome.commands.getAll();
+    return { menus, openOnClick: behavior.openPanelOnActionClick, commands: commands.map((c) => c.name) };
+  });
+  assert.deepEqual(wiring.menus, ['dadeum-draft', 'dadeum-context']);
+  assert.equal(wiring.openOnClick, true);
+  assert.ok(wiring.commands.includes('open-panel'));
+  step('both context menu items exist, action click opens the panel, shortcut command registered');
+
+  const requests = [];
+  await context.route('https://api.anthropic.com/**', async (route) => {
+    const request = route.request();
+    requests.push({ url: request.url(), headers: await request.allHeaders(), body: request.postDataJSON() });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CANNED) });
+  });
+
+  const origin = `chrome-extension://${extensionId}`;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const page = await context.newPage();
+  const consoleErrors = [];
+  page.on('console', (msg) => msg.type() === 'error' && consoleErrors.push(msg.text()));
+  page.on('pageerror', (err) => consoleErrors.push(String(err)));
+  await page.goto(`${origin}/panel/panel.html`);
+
+  await page.getByRole('radio', { name: '이메일' }).waitFor({ state: 'attached' });
+  assert.equal(await page.locator('#settings').isVisible(), true, 'settings open when no key is saved');
+  step('panel renders; settings open because no key is saved');
+
+  await page.getByLabel('내 초안').fill(DRAFT);
+  await page.getByRole('button', { name: '다듬기' }).click();
+  const alert = page.getByRole('alert');
+  await alert.waitFor();
+  assert.match(await alert.innerText(), /API 키가 아직 없어요/);
+  assert.equal(await alert.getByRole('button', { name: '설정 열기' }).count(), 1);
+  assert.equal(requests.length, 0, 'no API call without a key');
+  step('no-key error shows with a "설정 열기" action and no API call');
+
+  await page.getByLabel('Claude API 키').fill(API_KEY);
+  await page.getByRole('button', { name: '저장' }).click();
+  await page.getByText('저장된 키: ...test').waitFor({ state: 'attached' });
+  assert.equal(await alert.count(), 0, 'no-key error clears after saving a key');
+  step('key saved; no-key error cleared');
+
+  await page.locator('label', { hasText: '카카오톡' }).click();
+  await page.locator('label', { hasText: '친근하게' }).click();
+  await page.getByRole('button', { name: '다듬기' }).click();
+  const resultText = page.locator('#result-text');
+  await resultText.waitFor();
+  assert.equal(await resultText.innerText(), RESULT.text);
+  const correction = page.locator('.corrections li').first();
+  assert.match(await correction.innerText(), /보낼께요\s*→\s*보낼게요/);
+  assert.match(await correction.innerText(), /표준어/);
+  step('다듬기 renders the result text and the correction');
+
+  assert.equal(requests.length, 1);
+  const [{ url, headers, body }] = requests;
+  assert.equal(new URL(url).pathname, '/v1/messages');
+  assert.equal(headers.authorization, `Bearer ${API_KEY}`);
+  assert.match(headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
+  assert.equal(body.model, 'claude-opus-5-5');
+  assert.equal(body.fallbacks, 'default');
+  assert.equal(body.output_config.effort, 'low');
+  assert.equal(body.output_config.format.type, 'json_schema');
+  assert.deepEqual(body.output_config.format.schema.required.sort(), ['corrections', 'text']);
+  assert.equal('thinking' in body, false);
+  assert.equal(body.messages.length, 1);
+  assert.match(body.messages[0].content, /<draft>\n내일 회의 3시로/);
+  assert.match(body.messages[0].content, /카카오톡 메시지입니다/);
+  assert.match(body.messages[0].content, /친근하게:/);
+  step('request: opus 5.5, effort low, json_schema format, default fallbacks, kakao + friendly guidance');
+
+  const copy = page.getByRole('button', { name: '복사' });
+  await copy.click();
+  await page.getByRole('button', { name: '복사됨' }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), RESULT.text);
+  step('복사 confirms visibly and puts the result text on the clipboard');
+
+  const windowId = await page.evaluate(async () => (await chrome.windows.getCurrent()).id);
+  await worker.evaluate(
+    (handoff) => chrome.storage.session.set({ handoff }),
+    { windowId, field: 'context', text: '팀장님: 내일 회의 시간 조정 가능할까요?' },
+  );
+  await page.waitForFunction(() => document.querySelector('#context').value.startsWith('팀장님'));
+  const leftover = await worker.evaluate(() => chrome.storage.session.get('handoff'));
+  assert.deepEqual(leftover, {}, 'panel clears the hand-off after consuming it');
+  step('context-menu hand-off fills 받은 메시지 and is cleared');
+
+  await page.reload();
+  await page.getByRole('radio', { name: '카카오톡' }).waitFor({ state: 'attached' });
+  assert.equal(await page.getByRole('radio', { name: '카카오톡' }).isChecked(), true);
+  assert.equal(await page.getByRole('radio', { name: '친근하게' }).isChecked(), true);
+  step('channel and tone choice persist across reloads');
+
+  assert.deepEqual(consoleErrors, [], 'no console errors on the panel page');
+  step('no console errors');
+  console.log('\ne2e passed');
+} finally {
+  await context.close();
+  await rm(userDataDir, { recursive: true, force: true });
+}
