@@ -18,6 +18,11 @@ describe('interpretResponse', () => {
     expect(interpretResponse(msg([text(JSON.stringify(result))]))).toEqual({ kind: 'done', result });
   });
 
+  it('drops corrections that change nothing', () => {
+    const noisy = { ...result, corrections: [{ before: '끝나서', after: '끝나서', reason: '띄어쓰기' }, ...result.corrections] };
+    expect(interpretResponse(msg([text(JSON.stringify(noisy))]))).toEqual({ kind: 'done', result });
+  });
+
   it('ignores thinking blocks', () => {
     const thinking = { type: 'thinking', thinking: '', signature: 'sig' } as BetaMessage['content'][number];
     expect(interpretResponse(msg([thinking, text(JSON.stringify(result))]))).toEqual({ kind: 'done', result });

@@ -30,7 +30,8 @@ export function interpretResponse(message: Pick<BetaMessage, 'stop_reason' | 'co
   if (!parsed.success) {
     return fail('other', '응답을 읽지 못했어요. 다시 시도해 주세요.');
   }
-  return { kind: 'done', result: parsed.data };
+  const corrections = parsed.data.corrections.filter((c) => c.before !== c.after);
+  return { kind: 'done', result: { ...parsed.data, corrections } };
 }
 
 function parseJson(text: string): unknown {
