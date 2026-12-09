@@ -1,17 +1,44 @@
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
 import { build } from 'esbuild';
 import { cp, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { build as viteBuild } from 'vite';
 
 const root = new URL('..', import.meta.url);
 const dist = new URL('dist/', root);
+const path = (rel) => fileURLToPath(new URL(rel, root));
 
 await rm(dist, { recursive: true, force: true });
 
-await build({
-  entryPoints: {
-    background: new URL('src/background.ts', root).pathname,
-    'panel/panel': new URL('src/panel/panel.ts', root).pathname,
+await viteBuild({
+  configFile: false,
+  root: path('src/panel'),
+  base: './',
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { '@': path('src') } },
+  build: {
+    outDir: path('dist/panel'),
+    emptyOutDir: false,
+    target: 'chrome123',
+    sourcemap: true,
+    cssCodeSplit: false,
+    chunkSizeWarningLimit: 1024,
+    rolldownOptions: {
+      input: { panel: path('src/panel/main.tsx') },
+      checks: { emptyImportMeta: false },
+      output: {
+        format: 'iife',
+        entryFileNames: '[name].js',
+        assetFileNames: ({ names }) => (names[0]?.endsWith('.css') ? 'panel.css' : 'assets/[name]-[hash][extname]'),
+      },
+    },
   },
-  outdir: dist.pathname,
+});
+
+await build({
+  entryPoints: { background: path('src/background.ts') },
+  outdir: path('dist'),
   bundle: true,
   format: 'iife',
   platform: 'browser',
@@ -24,7 +51,6 @@ await build({
 for (const [from, to] of [
   ['src/manifest.json', 'manifest.json'],
   ['src/panel/panel.html', 'panel/panel.html'],
-  ['src/panel/panel.css', 'panel/panel.css'],
   ['icons', 'icons'],
 ]) {
   await cp(new URL(from, root), new URL(to, dist), { recursive: true });

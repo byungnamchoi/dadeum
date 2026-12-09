@@ -1,0 +1,46 @@
+import { STORAGE_KEYS, type Handoff, type Prefs } from '../core/domain';
+import { parseApiKey, parseHandoff, parsePrefs } from '../core/storage';
+
+export async function loadPrefs(): Promise<Prefs> {
+  const { [STORAGE_KEYS.prefs]: raw } = await chrome.storage.local.get(STORAGE_KEYS.prefs);
+  return parsePrefs(raw);
+}
+
+export function savePrefs(prefs: Prefs) {
+  chrome.storage.local.set({ [STORAGE_KEYS.prefs]: prefs }).catch(console.error);
+}
+
+export async function loadApiKey(): Promise<string | null> {
+  const { [STORAGE_KEYS.apiKey]: raw } = await chrome.storage.local.get(STORAGE_KEYS.apiKey);
+  return parseApiKey(raw);
+}
+
+export async function saveApiKey(input: string): Promise<string | null> {
+  const key = parseApiKey(input);
+  if (key) await chrome.storage.local.set({ [STORAGE_KEYS.apiKey]: key });
+  else await chrome.storage.local.remove(STORAGE_KEYS.apiKey);
+  return key;
+}
+
+export async function pendingHandoff(): Promise<unknown> {
+  const { [STORAGE_KEYS.handoff]: raw } = await chrome.storage.session.get(STORAGE_KEYS.handoff);
+  return raw;
+}
+
+export function onHandoff(listener: (raw: unknown) => void): () => void {
+  const handle = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const change = changes[STORAGE_KEYS.handoff];
+    if (area === 'session' && change?.newValue) listener(change.newValue);
+  };
+  chrome.storage.onChanged.addListener(handle);
+  return () => chrome.storage.onChanged.removeListener(handle);
+}
+
+export async function takeHandoff(raw: unknown): Promise<Handoff | null> {
+  const handoff = parseHandoff(raw);
+  if (!handoff) return null;
+  const win = await chrome.windows.getCurrent();
+  if (handoff.windowId !== win.id) return null;
+  await chrome.storage.session.remove(STORAGE_KEYS.handoff);
+  return handoff;
+}

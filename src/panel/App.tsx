@@ -1,0 +1,439 @@
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { AlertCircleIcon, CheckIcon, CopyIcon, KeyRoundIcon, SettingsIcon } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Kbd } from '@/components/ui/kbd';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+  CHANNELS,
+  MODES,
+  TONES,
+  type Correction,
+  type ErrorKind,
+  type HandoffField,
+  type Mode,
+  type PanelState,
+  type Prefs,
+  type RewriteRequest,
+} from '../core/domain';
+import { errorState, NO_KEY } from '../core/response';
+import { requestRewrite } from './api';
+import { loadApiKey, loadPrefs, onHandoff, pendingHandoff, saveApiKey, savePrefs, takeHandoff } from './chrome';
+
+type ErrorState = Extract<PanelState, { kind: 'error' }>;
+
+const ERROR_UI: Record<ErrorKind, { action: 'settings' | 'retry' | null; variant: 'default' | 'destructive' }> = {
+  'no-key': { action: 'settings', variant: 'default' },
+  auth: { action: 'settings', variant: 'destructive' },
+  'rate-limit': { action: 'retry', variant: 'destructive' },
+  network: { action: 'retry', variant: 'destructive' },
+  refusal: { action: null, variant: 'destructive' },
+  truncated: { action: null, variant: 'destructive' },
+  other: { action: 'retry', variant: 'destructive' },
+};
+
+const LOAD_FAILED: ErrorState = {
+  kind: 'error',
+  error: 'other',
+  message: '패널을 불러오지 못했어요. 패널을 닫았다 다시 열어 주세요.',
+};
+
+const SHORTCUT = /Mac/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl+↵';
+
+type Boot = { kind: 'loading' } | { kind: 'ready'; prefs: Prefs; apiKey: string | null } | { kind: 'failed' };
+
+export function App() {
+  const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
+
+  useEffect(() => {
+    Promise.all([loadPrefs(), loadApiKey()]).then(
+      ([prefs, apiKey]) => setBoot({ kind: 'ready', prefs, apiKey }),
+      (err: unknown) => {
+        console.error(err);
+        setBoot({ kind: 'failed' });
+      },
+    );
+  }, []);
+
+  switch (boot.kind) {
+    case 'loading':
+      return null;
+    case 'failed':
+      return (
+        <Shell>
+          <ErrorView state={LOAD_FAILED} onAction={() => {}} />
+        </Shell>
+      );
+    case 'ready':
+      return <Panel initialPrefs={boot.prefs} initialKey={boot.apiKey} />;
+  }
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  return <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pt-3 pb-6 break-keep">{children}</div>;
+}
+
+function Panel({ initialPrefs, initialKey }: { initialPrefs: Prefs; initialKey: string | null }) {
+  const [run, setRun] = useState<{ state: PanelState; request: RewriteRequest | null }>({
+    state: { kind: 'idle' },
+    request: null,
+  });
+  const [draft, setDraft] = useState('');
+  const [context, setContext] = useState('');
+  const [prefs, setPrefs] = useState(initialPrefs);
+  const [savedKey, setSavedKey] = useState(initialKey);
+  const [keyInput, setKeyInput] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(!initialKey);
+  const [flash, setFlash] = useState<{ field: HandoffField } | null>(null);
+  const draftRef = useRef<HTMLTextAreaElement>(null);
+  const keyRef = useRef<HTMLInputElement>(null);
+
+  const { state } = run;
+  const loading = state.kind === 'loading';
+  const canSubmit = !loading && draft.trim() !== '';
+
+  function openSettings() {
+    flushSync(() => setSettingsOpen(true));
+    keyRef.current?.focus();
+  }
+
+  async function submit(request: RewriteRequest) {
+    const show = (next: PanelState) => setRun({ state: next, request });
+    try {
+      const apiKey = await loadApiKey();
+      if (!apiKey) return show(NO_KEY);
+      show({ kind: 'loading' });
+      show(await requestRewrite(apiKey, request));
+    } catch (err) {
+      show(errorState(err));
+    }
+  }
+
+  function start(mode: Mode) {
+    void submit({ mode, draft, context, ...prefs });
+  }
+
+  function updatePrefs(patch: Partial<Prefs>) {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    savePrefs(next);
+  }
+
+  function onComposeKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canSubmit) {
+      event.preventDefault();
+      start('rewrite');
+    }
+  }
+
+  async function onSaveKey(event: FormEvent) {
+    event.preventDefault();
+    const key = await saveApiKey(keyInput);
+    setKeyInput('');
+    setSavedKey(key);
+    if (!key) return;
+    setSettingsOpen(false);
+    draftRef.current?.focus();
+    setRun((prev) =>
+      prev.state.kind === 'error' && ERROR_UI[prev.state.error].action === 'settings'
+        ? { ...prev, state: { kind: 'idle' } }
+        : prev,
+    );
+  }
+
+  useEffect(() => {
+    async function applyHandoff(raw: unknown) {
+      const handoff = await takeHandoff(raw);
+      if (!handoff) return;
+      (handoff.field === 'draft' ? setDraft : setContext)(handoff.text);
+      draftRef.current?.focus();
+      setFlash({ field: handoff.field });
+    }
+
+    if (!initialKey) keyRef.current?.focus();
+    const stop = onHandoff((raw) => applyHandoff(raw).catch(console.error));
+    pendingHandoff()
+      .then(applyHandoff)
+      .catch((err: unknown) => {
+        console.error(err);
+        setRun({ state: LOAD_FAILED, request: null });
+      });
+    return stop;
+  }, [initialKey]);
+
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 1200);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
+  const flashed = (field: HandoffField) => (flash?.field === field ? 'border-ring bg-accent dark:bg-input/60' : '');
+
+  return (
+    <Shell>
+      <Collapsible
+        open={settingsOpen}
+        onOpenChange={(open) => (open ? openSettings() : setSettingsOpen(false))}
+        className="flex flex-col gap-3"
+      >
+        <header className="flex items-center justify-between">
+          <h1 className="font-heading text-lg font-semibold tracking-tight">다듬</h1>
+          <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+            <SettingsIcon data-icon="inline-start" />
+            설정
+          </CollapsibleTrigger>
+        </header>
+        <CollapsibleContent id="settings" keepMounted>
+          <Card size="sm">
+            <CardContent>
+              <form onSubmit={onSaveKey}>
+                <Field>
+                  <FieldLabel htmlFor="api-key">Claude API 키</FieldLabel>
+                  <div className="flex gap-2">
+                    <Input
+                      id="api-key"
+                      ref={keyRef}
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder="sk-ant-..."
+                      className="text-sm"
+                      value={keyInput}
+                      onChange={(e) => setKeyInput(e.target.value)}
+                    />
+                    <Button type="submit" variant="secondary">
+                      저장
+                    </Button>
+                  </div>
+                  <FieldDescription className="text-xs">
+                    Claude Console(console.anthropic.com)의 API Keys에서 발급해요. claude.ai 구독과는 별개예요. 키는
+                    이 브라우저에만 저장되고, 비워 두고 저장하면 지워져요.
+                  </FieldDescription>
+                  <p role="status" className="flex items-center gap-1.5 text-xs font-medium">
+                    <KeyRoundIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                    {savedKey ? `저장된 키: ...${savedKey.slice(-4)}` : '저장된 키가 없어요.'}
+                  </p>
+                </Field>
+              </form>
+            </CardContent>
+          </Card>
+        </CollapsibleContent>
+      </Collapsible>
+
+      <form aria-busy={loading} noValidate onSubmit={(e) => e.preventDefault()} onKeyDown={onComposeKeyDown}>
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel htmlFor="context">
+              받은 메시지 / 상황 <span className="font-normal text-muted-foreground">선택</span>
+            </FieldLabel>
+            <Textarea
+              id="context"
+              placeholder="답장할 메시지나 상황을 넣으면 말투와 내용을 맞춰요"
+              value={context}
+              onChange={(e) => setContext(e.target.value)}
+              className={`max-h-48 min-h-18 text-sm ${flashed('context')}`}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="draft">내 초안</FieldLabel>
+            <Textarea
+              id="draft"
+              ref={draftRef}
+              placeholder="보낼 내용을 편하게 적어 주세요"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className={`max-h-80 min-h-36 text-sm ${flashed('draft')}`}
+            />
+          </Field>
+          <Choice legend="채널" registry={CHANNELS} value={prefs.channel} onChange={(channel) => updatePrefs({ channel })} />
+          <Choice legend="말투" registry={TONES} value={prefs.tone} onChange={(tone) => updatePrefs({ tone })} />
+          <Field orientation="horizontal">
+            <Switch id="concise" checked={prefs.concise} onCheckedChange={(concise) => updatePrefs({ concise })} />
+            <FieldLabel htmlFor="concise">간결하게</FieldLabel>
+          </Field>
+          <div className="flex gap-2">
+            <Button type="button" size="lg" className="flex-1" disabled={!canSubmit} onClick={() => start('rewrite')}>
+              {loading && run.request?.mode === 'rewrite' && <Spinner aria-hidden="true" data-icon="inline-start" />}
+              {MODES.rewrite.label}
+              <Kbd className="bg-primary-foreground/15 text-primary-foreground/80">{SHORTCUT}</Kbd>
+            </Button>
+            <Button type="button" size="lg" variant="outline" disabled={!canSubmit} onClick={() => start('proofread')}>
+              {loading && run.request?.mode === 'proofread' && <Spinner aria-hidden="true" data-icon="inline-start" />}
+              {MODES.proofread.label}
+            </Button>
+          </div>
+        </FieldGroup>
+      </form>
+
+      <section aria-live="polite">
+        {state.kind === 'loading' && <LoadingView />}
+        {state.kind === 'done' && <ResultView text={state.result.text} corrections={state.result.corrections} />}
+        {state.kind === 'error' && (
+          <ErrorView
+            state={state}
+            onAction={() =>
+              ERROR_UI[state.error].action === 'settings' ? openSettings() : run.request && void submit(run.request)
+            }
+          />
+        )}
+      </section>
+    </Shell>
+  );
+}
+
+function Choice<K extends string>({
+  legend,
+  registry,
+  value,
+  onChange,
+}: {
+  legend: string;
+  registry: Record<K, { label: string }>;
+  value: K;
+  onChange: (value: K) => void;
+}) {
+  return (
+    <FieldSet className="gap-0">
+      <FieldLegend variant="label">{legend}</FieldLegend>
+      <ToggleGroup
+        variant="outline"
+        spacing={0}
+        value={[value]}
+        onValueChange={([next]) => next && onChange(next as K)}
+        className="w-full"
+      >
+        {(Object.entries(registry) as [K, { label: string }][]).map(([key, option]) => (
+          <ToggleGroupItem key={key} value={key} className="flex-1">
+            {option.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </FieldSet>
+  );
+}
+
+function LoadingView() {
+  return (
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-3">
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Spinner aria-hidden="true" />
+          다듬는 중...
+        </p>
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-4/5" />
+        <Skeleton className="h-4 w-3/5" />
+      </CardContent>
+    </Card>
+  );
+}
+
+type CopyStatus = 'idle' | 'copied' | 'failed';
+
+const COPY_UI: Record<CopyStatus, { button: string; tip: string }> = {
+  idle: { button: '복사', tip: '' },
+  copied: { button: '복사됨', tip: '클립보드에 복사했어요' },
+  failed: { button: '복사 실패', tip: '복사하지 못했어요. 직접 선택해서 복사해 주세요' },
+};
+
+function ResultView({ text, corrections }: { text: string; corrections: Correction[] }) {
+  const [copy, setCopy] = useState<{ status: CopyStatus }>({ status: 'idle' });
+
+  useEffect(() => {
+    if (copy.status === 'idle') return;
+    const timer = setTimeout(() => setCopy({ status: 'idle' }), 1800);
+    return () => clearTimeout(timer);
+  }, [copy]);
+
+  async function onCopy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopy({ status: 'copied' });
+    } catch {
+      setCopy({ status: 'failed' });
+    }
+  }
+
+  const copied = copy.status === 'copied';
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>결과</CardTitle>
+        <CardDescription role="status" className="text-xs">
+          {COPY_UI[copy.status].tip}
+        </CardDescription>
+        <CardAction>
+          <Button
+            type="button"
+            variant={copied ? 'secondary' : 'outline'}
+            size="sm"
+            data-copied={copied || undefined}
+            onClick={onCopy}
+          >
+            {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
+            {COPY_UI[copy.status].button}
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <p id="result-text" className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+          {text}
+        </p>
+      </CardContent>
+      <Separator />
+      <CardContent>
+        {corrections.length === 0 ? (
+          <p className="text-sm text-muted-foreground">고친 맞춤법은 없어요.</p>
+        ) : (
+          <section className="corrections flex flex-col gap-3">
+            <h2 className="flex items-center gap-1.5 text-sm font-medium">
+              맞춤법 <Badge variant="secondary">{corrections.length}곳</Badge>
+            </h2>
+            <ul className="flex flex-col gap-2.5">
+              {corrections.map(({ before, after, reason }, i) => (
+                <li key={i} className="flex flex-col gap-0.5 text-sm">
+                  <span className="break-words">
+                    <del className="text-muted-foreground decoration-destructive/70">{before}</del>
+                    <span className="px-1.5 text-muted-foreground">→</span>
+                    <ins className="font-medium no-underline">{after}</ins>
+                  </span>
+                  <span className="text-xs text-muted-foreground">{reason}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ErrorView({ state, onAction }: { state: ErrorState; onAction: () => void }) {
+  const { action, variant } = ERROR_UI[state.error];
+  return (
+    <Alert variant={variant}>
+      {action === 'settings' ? <KeyRoundIcon /> : <AlertCircleIcon />}
+      <AlertDescription className="text-pretty">
+        <p>{state.message}</p>
+      </AlertDescription>
+      {action && (
+        <div className="col-start-2 mt-2">
+          <Button type="button" variant="outline" size="sm" onClick={onAction}>
+            {action === 'settings' ? '설정 열기' : '다시 시도'}
+          </Button>
+        </div>
+      )}
+    </Alert>
+  );
+}

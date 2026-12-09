@@ -69,7 +69,7 @@ try {
   page.on('pageerror', (err) => consoleErrors.push(String(err)));
   await page.goto(`${origin}/panel/panel.html`);
 
-  await page.getByRole('radio', { name: '이메일' }).waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: '이메일' }).waitFor({ state: 'attached' });
   assert.equal(await page.locator('#settings').isVisible(), true, 'settings open when no key is saved');
   step('panel renders; settings open because no key is saved');
 
@@ -88,8 +88,8 @@ try {
   assert.equal(await alert.count(), 0, 'no-key error clears after saving a key');
   step('key saved; no-key error cleared');
 
-  await page.locator('label', { hasText: '카카오톡' }).click();
-  await page.locator('label', { hasText: '친근하게' }).click();
+  await page.getByRole('button', { name: '카카오톡' }).click();
+  await page.getByRole('button', { name: '친근하게' }).click();
   await page.getByRole('button', { name: '다듬기' }).click();
   const resultText = page.locator('#result-text');
   await resultText.waitFor();
@@ -133,9 +133,9 @@ try {
   step('context-menu hand-off fills 받은 메시지 and is cleared');
 
   await page.reload();
-  await page.getByRole('radio', { name: '카카오톡' }).waitFor({ state: 'attached' });
-  assert.equal(await page.getByRole('radio', { name: '카카오톡' }).isChecked(), true);
-  assert.equal(await page.getByRole('radio', { name: '친근하게' }).isChecked(), true);
+  await page.getByRole('button', { name: '카카오톡' }).waitFor({ state: 'attached' });
+  assert.equal(await page.getByRole('button', { name: '카카오톡' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.getByRole('button', { name: '친근하게' }).getAttribute('aria-pressed'), 'true');
   step('channel and tone choice persist across reloads');
 
   assert.deepEqual(consoleErrors, [], 'no console errors on the panel page');
