@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { AlertCircleIcon, CheckIcon, CopyIcon, KeyRoundIcon, SettingsIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
+import {
+  AlertCircleIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  CopyIcon,
+  KeyRoundIcon,
+  SettingsIcon,
+  SparklesIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,10 +29,10 @@ import {
   CHANNELS,
   MODELS,
   MODES,
+  REVISIONS,
   STYLE_SAMPLES_MAX,
   TONES,
   type Channel,
-  type Correction,
   type ErrorKind,
   type HandoffField,
   type Mode,
@@ -31,6 +40,7 @@ import {
   type PanelState,
   type Prefs,
   type RewriteRequest,
+  type RewriteResult,
 } from '../core/domain';
 import { errorState, NO_KEY } from '../core/response';
 import { requestRewrite } from './api';
@@ -137,25 +147,33 @@ function Panel({ loaded }: { loaded: Loaded }) {
   const keyRef = useRef<HTMLInputElement>(null);
   const samplesRef = useRef<HTMLTextAreaElement>(null);
 
-  const { state } = run;
+  const { state, request } = run;
   const loading = state.kind === 'loading';
   const canSubmit = !loading && draft.trim() !== '';
+  const shown = 'result' in state ? state.result : undefined;
+  const pendingMode = loading && !request?.revision ? request?.mode : undefined;
 
   function openSettings() {
     flushSync(() => setSettingsOpen(true));
     keyRef.current?.focus();
   }
 
-  async function submit(request: RewriteRequest) {
-    const show = (next: PanelState) => setRun({ state: next, request });
+  async function submit(next: RewriteRequest, current?: RewriteResult) {
+    const show = (state: PanelState) =>
+      setRun({ state: state.kind === 'error' && current ? { ...state, result: current } : state, request: next });
     try {
       const apiKey = await loadApiKey();
       if (!apiKey) return show(NO_KEY);
-      show({ kind: 'loading' });
-      show(await requestRewrite(apiKey, request));
+      show({ kind: 'loading', result: current });
+      show(await requestRewrite(apiKey, next));
     } catch (err) {
       show(errorState(err));
     }
+  }
+
+  function revise(instruction: string) {
+    if (!request || !shown || loading) return;
+    void submit({ ...request, revision: { previous: shown.text, instruction } }, shown);
   }
 
   function start(mode: Mode) {
@@ -381,27 +399,35 @@ function Panel({ loaded }: { loaded: Loaded }) {
           </Field>
           <div className="flex gap-2">
             <Button type="button" size="lg" className="flex-1" disabled={!canSubmit} onClick={() => start('rewrite')}>
-              {loading && run.request?.mode === 'rewrite' && <Spinner aria-hidden="true" data-icon="inline-start" />}
+              {pendingMode === 'rewrite' && <Spinner aria-hidden="true" data-icon="inline-start" />}
               {MODES.rewrite.label}
               <Kbd className="bg-primary-foreground/15 text-primary-foreground/80">{SHORTCUT}</Kbd>
             </Button>
             <Button type="button" size="lg" variant="outline" disabled={!canSubmit} onClick={() => start('proofread')}>
-              {loading && run.request?.mode === 'proofread' && <Spinner aria-hidden="true" data-icon="inline-start" />}
+              {pendingMode === 'proofread' && <Spinner aria-hidden="true" data-icon="inline-start" />}
               {MODES.proofread.label}
             </Button>
           </div>
         </FieldGroup>
       </form>
 
-      <section aria-live="polite">
-        {state.kind === 'loading' && <LoadingView />}
-        {state.kind === 'done' && <ResultView text={state.result.text} corrections={state.result.corrections} />}
+      <section aria-live="polite" className="flex flex-col gap-3">
+        {state.kind === 'loading' && !shown && <LoadingView />}
         {state.kind === 'error' && (
           <ErrorView
             state={state}
             onAction={() =>
-              ERROR_UI[state.error].action === 'settings' ? openSettings() : run.request && void submit(run.request)
+              ERROR_UI[state.error].action === 'settings' ? openSettings() : request && void submit(request, shown)
             }
+          />
+        )}
+        {shown && request && (
+          <ResultView
+            result={shown}
+            request={request}
+            pending={loading ? (request.revision?.instruction ?? null) : null}
+            busy={loading}
+            onRevise={revise}
           />
         )}
       </section>
@@ -476,7 +502,19 @@ const COPY_UI: Record<CopyStatus, { button: string; tip: string }> = {
   failed: { button: '복사 실패', tip: '복사하지 못했어요. 직접 선택해서 복사해 주세요' },
 };
 
-function ResultView({ text, corrections }: { text: string; corrections: Correction[] }) {
+function ResultView({
+  result: { text, corrections },
+  request,
+  pending,
+  busy,
+  onRevise,
+}: {
+  result: RewriteResult;
+  request: RewriteRequest;
+  pending: string | null;
+  busy: boolean;
+  onRevise: (instruction: string) => void;
+}) {
   const [copy, setCopy] = useState<{ status: CopyStatus }>({ status: 'idle' });
 
   useEffect(() => {
@@ -520,6 +558,7 @@ function ResultView({ text, corrections }: { text: string; corrections: Correcti
           {text}
         </p>
       </CardContent>
+      {request.mode === 'rewrite' && <RevisionControls pending={pending} busy={busy} onRevise={onRevise} />}
       <Separator />
       <CardContent>
         {corrections.length === 0 ? (
@@ -545,6 +584,72 @@ function ResultView({ text, corrections }: { text: string; corrections: Correcti
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const REVISION_ENTRIES = Object.entries(REVISIONS);
+
+function RevisionControls({
+  pending,
+  busy,
+  onRevise,
+}: {
+  pending: string | null;
+  busy: boolean;
+  onRevise: (instruction: string) => void;
+}) {
+  const [custom, setCustom] = useState('');
+  const customPending = pending !== null && !REVISION_ENTRIES.some(([, r]) => r.instruction === pending);
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const instruction = custom.trim();
+    if (!instruction || busy) return;
+    onRevise(instruction);
+    setCustom('');
+  }
+
+  return (
+    <CardContent role="group" aria-labelledby="revise-heading" aria-busy={busy} className="flex flex-col gap-2">
+      <h2 id="revise-heading" className="text-xs font-medium text-muted-foreground">
+        다시 고치기
+      </h2>
+      <div className="flex flex-wrap gap-1.5">
+        {REVISION_ENTRIES.map(([id, { label, instruction }]) => (
+          <Button
+            key={id}
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-disabled={busy || undefined}
+            className="aria-disabled:opacity-50"
+            onClick={() => onRevise(instruction)}
+          >
+            {pending === instruction && <Spinner aria-hidden="true" data-icon="inline-start" />}
+            {label}
+          </Button>
+        ))}
+      </div>
+      <form onSubmit={onSubmit} className="flex gap-1.5">
+        <Input
+          aria-label="직접 요청"
+          placeholder="예: 마감일을 맨 앞에 써 줘"
+          className="h-7 text-sm"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+        />
+        <Button
+          type="submit"
+          variant="secondary"
+          size="icon-sm"
+          aria-label="요청대로 고치기"
+          aria-disabled={busy || !custom.trim() || undefined}
+          className="aria-disabled:opacity-50"
+        >
+          {customPending ? <Spinner aria-hidden="true" /> : <ArrowUpIcon aria-hidden="true" />}
+        </Button>
+      </form>
+    </CardContent>
   );
 }
 

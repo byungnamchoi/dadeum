@@ -55,6 +55,17 @@ describe('buildUserMessage', () => {
     expect(buildUserMessage({ ...base, styleSamples: ' \n ' })).not.toContain('<style_samples>\n');
   });
 
+  it('a revision sends the original draft, the previous result and the instruction, after the draft', () => {
+    const previous = '내일 회의를 3시로 옮겨도 될까요?\n자료는 오전 중에 보낼게요.';
+    const msg = buildUserMessage({ ...base, revision: { previous, instruction: ' 더 짧게 \n' } });
+    expect(msg).toContain('<draft>\n내일 회의 3시로 옮겨도 될까요? 자료는 오전중에 보낼께요\n</draft>');
+    expect(msg).toContain(`<previous_result>\n${previous}\n</previous_result>`);
+    expect(msg).toMatch(/<revision>\n더 짧게\n<\/revision>$/);
+    expect(msg.indexOf('<draft>')).toBeLessThan(msg.indexOf('<previous_result>'));
+    for (const c of channels) expect(msg.includes(CHANNELS[c].prompt)).toBe(c === base.channel);
+    expect(buildUserMessage(base)).not.toContain('<previous_result>');
+  });
+
   it('includes the received message as context only when there is one', () => {
     expect(buildUserMessage({ ...base, context: '   \n ' })).not.toContain('<context>\n');
     const msg = buildUserMessage({ ...base, context: '팀장님: 회의 시간 조정 가능할까요?' });

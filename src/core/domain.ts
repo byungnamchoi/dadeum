@@ -13,6 +13,12 @@ export interface RewriteRequest {
   concise: boolean;
   model: ModelId;
   styleSamples: string;
+  revision?: Revision;
+}
+
+export interface Revision {
+  previous: string;
+  instruction: string;
 }
 
 export interface Correction {
@@ -30,9 +36,9 @@ export type ErrorKind = 'no-key' | 'auth' | 'rate-limit' | 'network' | 'refusal'
 
 export type PanelState =
   | { kind: 'idle' }
-  | { kind: 'loading' }
+  | { kind: 'loading'; result?: RewriteResult }
   | { kind: 'done'; result: RewriteResult }
-  | { kind: 'error'; error: ErrorKind; message: string };
+  | { kind: 'error'; error: ErrorKind; message: string; result?: RewriteResult };
 
 export type HandoffField = 'draft' | 'context';
 
@@ -102,6 +108,14 @@ export const MODES: Record<Mode, Option> = {
       '맞춤법, 띄어쓰기, 문법 오류만 고치세요. 단어 선택, 어순, 말투, 문장 구조, 줄바꿈은 그대로 둡니다. ' +
       'text는 초안에 corrections의 수정만 적용한 결과입니다. 고칠 것이 없으면 초안을 그대로 돌려줍니다.',
   },
+};
+
+export type RevisionId = 'shorter' | 'politer' | 'softer';
+
+export const REVISIONS: Record<RevisionId, { label: string; instruction: string }> = {
+  shorter: { label: '더 짧게', instruction: '더 짧게 줄여 주세요. 담긴 정보와 요청은 빼지 않습니다.' },
+  politer: { label: '더 정중하게', instruction: '조금 더 정중하게 바꿔 주세요.' },
+  softer: { label: '더 부드럽게', instruction: '말투를 조금 더 부드럽게 바꿔 주세요.' },
 };
 
 export interface ModelSpec {

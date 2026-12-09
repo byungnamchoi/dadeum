@@ -22,6 +22,9 @@ export const SYSTEM_PROMPT = `당신은 사용자가 보내려는 메시지를 �
 # <style_samples>
 <style_samples>가 있으면 글쓴이가 실제로 보낸 메시지 몇 개입니다. 결과가 글쓴이의 평소 목소리로 읽히도록 문장 끝맺음, 격식 수준, 문장과 메시지의 길이, 문장부호와 줄바꿈 습관을 샘플에 맞춥니다. 샘플의 내용, 사실, 문장을 결과에 옮겨 쓰지 않습니다. 채널이나 말투 지시와 부딪히면 채널과 말투 지시를 따릅니다.
 
+# <revision>
+<revision>이 있으면 <previous_result>는 이 초안을 다듬은 직전 결과이고, <revision>은 그 결과를 이렇게 고쳐 달라는 사용자의 요청입니다. <previous_result>에서 출발해 요청한 만큼만 고칩니다. 위의 모든 규칙, <draft>의 사실과 의도, 채널 지시는 그대로 지킵니다. 말투와 분량은 요청이 바꾸라고 한 만큼만 바꿉니다. 요청을 이유로 초안에 없는 내용을 더하지 않습니다. corrections는 여전히 <draft>를 기준으로 씁니다.
+
 # corrections
 - 초안에서 실제로 고친 맞춤법, 띄어쓰기, 문법 오류만 넣습니다. 예: 되요→돼요, 할께요→할게요, 몇일→며칠, 안되요→안 돼요.
 - 어휘, 어순, 높임 수준, 문장 구조를 바꾼 것은 문체 변경이므로 넣지 않습니다.
@@ -47,6 +50,9 @@ export function buildUserMessage(req: RewriteRequest): string {
   const context = req.context.trim();
   if (context) parts.push(tag('context', context));
   parts.push(tag('draft', req.draft.trim()));
+  if (req.revision) {
+    parts.push(tag('previous_result', req.revision.previous), tag('revision', req.revision.instruction.trim()));
+  }
   return parts.join('\n\n');
 }
 

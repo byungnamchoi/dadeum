@@ -11,17 +11,21 @@ const RESULT = {
   text: '내일 회의를 3시로 옮겨도 될까요?\n자료는 오전 중에 보낼게요.',
   corrections: [{ before: '보낼께요', after: '보낼게요', reason: '‘-ㄹ게요’가 표준어예요' }],
 };
-const CANNED = {
+const REVISED = {
+  text: '내일 회의 3시로 옮겨도 될까요? 자료는 오전에 보낼게요.',
+  corrections: [{ before: '보낼께요', after: '보낼게요', reason: '‘-ㄹ게요’가 표준어예요' }],
+};
+const canned = (result) => ({
   id: 'msg_e2e',
   type: 'message',
   role: 'assistant',
   model: 'claude-opus-5-5',
-  content: [{ type: 'text', text: JSON.stringify(RESULT) }],
+  content: [{ type: 'text', text: JSON.stringify(result) }],
   stop_reason: 'end_turn',
   stop_sequence: null,
   stop_details: null,
   usage: { input_tokens: 812, output_tokens: 64 },
-};
+});
 
 const step = (name) => console.log(`  ok  ${name}`);
 
@@ -63,10 +67,14 @@ try {
   step('both context menu items exist, action click opens the panel, shortcut command registered');
 
   const requests = [];
+  let gate = null;
   await context.route('https://api.anthropic.com/**', async (route) => {
     const request = route.request();
-    requests.push({ url: request.url(), headers: await request.allHeaders(), body: request.postDataJSON() });
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CANNED) });
+    const body = request.postDataJSON();
+    requests.push({ url: request.url(), headers: await request.allHeaders(), body });
+    await gate?.promise;
+    const result = body.messages[0].content.includes('<revision>') ? REVISED : RESULT;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(canned(result)) });
   });
 
   const origin = `chrome-extension://${extensionId}`;
@@ -203,6 +211,35 @@ try {
   await page.getByRole('button', { name: '카카오톡' }).click();
   assert.equal(await autoNote.count(), 0, 'the notice goes away once the user picks a channel');
   step('hand-off from a mail page selects 이메일 and says so in a status line');
+
+  await page.getByRole('button', { name: '다듬기' }).click();
+  await until(() => requests.length === 5, 'the rewrite before the revision');
+  await page.getByText(RESULT.text.split('\n')[0]).waitFor();
+  gate = Promise.withResolvers();
+  const shorter = page.getByRole('button', { name: '더 짧게', exact: true });
+  await shorter.click();
+  await shorter.locator('[data-slot=spinner]').waitFor();
+  assert.equal(await page.getByRole('button', { name: '다듬기' }).locator('[data-slot=spinner]').count(), 0);
+  assert.equal(await resultText.innerText(), RESULT.text, 'the old result stays while revising');
+  gate.resolve();
+  gate = null;
+  await page.waitForFunction((text) => document.querySelector('#result-text')?.textContent === text, REVISED.text);
+  const revision = requests[5].body.messages[0].content;
+  assert.equal(requests[5].body.messages.length, 1, 'no replayed assistant turn');
+  assert.match(revision, /<draft>\n자료 오전 중에 보낼께요\n<\/draft>/);
+  assert.ok(revision.includes(`<previous_result>\n${RESULT.text}\n</previous_result>`));
+  assert.match(revision, /<revision>\n더 짧게 줄여 주세요/);
+  await page.getByLabel('직접 요청').fill('마감일을 맨 앞에');
+  await page.getByLabel('직접 요청').press('Enter');
+  await until(() => requests.length === 7, 'the free-form revision');
+  const custom = requests[6].body.messages[0].content;
+  assert.ok(custom.includes(`<previous_result>\n${REVISED.text}\n</previous_result>`), 'revises the latest result');
+  assert.match(custom, /<revision>\n마감일을 맨 앞에\n<\/revision>/);
+  await page.getByRole('button', { name: '맞춤법만' }).click();
+  await until(() => requests.length === 8, 'the proofread request');
+  await page.waitForFunction((text) => document.querySelector('#result-text')?.textContent === text, RESULT.text);
+  assert.equal(await page.getByRole('group', { name: '다시 고치기' }).count(), 0, 'no revisions on proofread results');
+  step('revision chip sends the previous result and the instruction, keeps the old result while loading, then updates');
 
   await page.getByRole('button', { name: '설정' }).click();
   await page.getByRole('button', { name: '키 삭제' }).click();
