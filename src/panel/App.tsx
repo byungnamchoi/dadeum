@@ -243,11 +243,11 @@ function Panel({ loaded }: { loaded: Loaded }) {
     setSavedKey(key);
     setSettingsOpen(false);
     draftRef.current?.focus();
-    setRun((prev) =>
-      prev.state.kind === 'error' && ERROR_UI[prev.state.error].action === 'settings'
-        ? { ...prev, state: { kind: 'idle' } }
-        : prev,
-    );
+    setRun((prev) => {
+      if (prev.state.kind !== 'error' || ERROR_UI[prev.state.error].action !== 'settings') return prev;
+      const { result } = prev.state;
+      return { ...prev, state: result ? { kind: 'done', result } : { kind: 'idle' } };
+    });
   }
 
   async function onDeleteKey() {
