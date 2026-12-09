@@ -25,6 +25,14 @@ const CANNED = {
 
 const step = (name) => console.log(`  ok  ${name}`);
 
+async function until(check, what, timeout = 10000) {
+  const deadline = Date.now() + timeout;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 const userDataDir = await mkdtemp(path.join(tmpdir(), 'dadeum-e2e-'));
 const context = await chromium.launchPersistentContext(userDataDir, {
   channel: 'chromium',
@@ -137,6 +145,28 @@ try {
   assert.equal(await page.getByRole('button', { name: '카카오톡' }).getAttribute('aria-pressed'), 'true');
   assert.equal(await page.getByRole('button', { name: '친근하게' }).getAttribute('aria-pressed'), 'true');
   step('channel and tone choice persist across reloads');
+
+  await page.getByRole('button', { name: '설정' }).click();
+  await page.getByLabel('모델').click();
+  await page.getByRole('option', { name: 'Haiku 5.5 · 빠르고 저렴' }).click();
+  await page.getByLabel('내 초안').fill(DRAFT);
+  await page.getByRole('button', { name: '다듬기' }).click();
+  await until(() => requests.length === 2, 'the Haiku request');
+  await resultText.waitFor();
+  const haiku = requests[1];
+  assert.equal(haiku.body.model, 'claude-haiku-5-5');
+  assert.equal(haiku.body.output_config.effort, 'low');
+  assert.equal(haiku.body.output_config.format.type, 'json_schema');
+  assert.equal('fallbacks' in haiku.body, false, 'Haiku 5.5 has no server-side fallback');
+  assert.doesNotMatch(haiku.headers['anthropic-beta'] ?? '', /server-side-fallback/);
+  assert.equal('thinking' in haiku.body, false);
+  await page.reload();
+  await page.getByRole('button', { name: '설정' }).click();
+  assert.match(await page.getByLabel('모델').innerText(), /Haiku 5\.5/);
+  await page.getByLabel('모델').click();
+  await page.getByRole('option', { name: 'Opus 5.5 · 품질 우선' }).click();
+  await page.getByRole('button', { name: '설정' }).click();
+  step('model choice: Haiku request has its model id, no fallbacks and no fallback beta; choice persists');
 
   await page.getByRole('button', { name: '설정' }).click();
   await page.getByRole('button', { name: '키 삭제' }).click();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CHANNELS, DEFAULT_PREFS, TONES, type Channel, type Handoff, type Prefs, type Tone } from './domain';
+import { CHANNELS, DEFAULT_PREFS, MODELS, TONES, type Channel, type Handoff, type ModelId, type Prefs, type Tone } from './domain';
 
 const ids = <K extends string>(registry: Record<K, unknown>) => Object.keys(registry) as [K, ...K[]];
 
@@ -8,6 +8,7 @@ const PrefsSchema = z
     channel: z.enum(ids<Channel>(CHANNELS)).catch(DEFAULT_PREFS.channel),
     tone: z.enum(ids<Tone>(TONES)).catch(DEFAULT_PREFS.tone),
     concise: z.boolean().catch(DEFAULT_PREFS.concise),
+    model: z.enum(ids<ModelId>(MODELS)).catch(DEFAULT_PREFS.model),
   })
   .catch(DEFAULT_PREFS);
 

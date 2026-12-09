@@ -28,6 +28,7 @@ claude.ai 구독(Pro, Max)과 Claude Console은 별개입니다. 구독이 있�
 
 ## 사용법
 
+- **모델**: 설정에서 **Opus 5.5 · 품질 우선**(기본)과 **Haiku 5.5 · 빠르고 저렴** 중에 고릅니다.
 - **열기**: 툴바의 다듬 아이콘을 누르거나 `Alt+Shift+D`(맥은 `Option+Shift+D`)를 누릅니다. 단축키는 `chrome://extensions/shortcuts`에서 바꿀 수 있습니다.
 - **내 초안**에 하고 싶은 말을 편하게 적고 채널, 말투, **간결하게** 여부를 고릅니다. 고른 값은 다음에도 기억합니다.
 - **다듬기**(`⌘+Enter` 또는 `Ctrl+Enter`)는 채널과 말투에 맞게 문장을 고칩니다. **맞춤법만**은 표현은 그대로 두고 맞춤법, 띄어쓰기, 문법만 고칩니다.
@@ -44,4 +45,7 @@ claude.ai 구독(Pro, Max)과 Claude Console은 별개입니다. 구독이 있�
 - `npm run icons`: `icons/`의 PNG 아이콘을 다시 만듭니다
 - `npm run typecheck`: 타입 검사
 
-요청은 `claude-opus-5-5` 모델에 effort `low`, 구조화된 출력(JSON 스키마)으로 보냅니다. 안전 분류기가 요청을 거절하면 서버 쪽에서 대체 모델로 다시 시도합니다(`fallbacks: "default"`).
+요청은 구조화된 출력(JSON 스키마)으로 보냅니다. 모델별 설정은 `src/core/domain.ts`의 `MODELS`에 있습니다.
+
+- `claude-opus-5-5`(기본): effort `low`. 안전 분류기가 요청을 거절하면 서버 쪽에서 대체 모델로 다시 시도합니다(`fallbacks: "default"`).
+- `claude-haiku-5-5`: effort `low`. 이 모델은 서버 쪽 대체가 없어 `fallbacks`와 그 베타 헤더를 보내지 않습니다. 거절되면 표현을 바꿔 다시 시도해야 합니다.

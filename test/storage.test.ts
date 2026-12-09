@@ -4,15 +4,25 @@ import { parseApiKey, parseHandoff, parsePrefs } from '../src/core/storage';
 
 describe('parsePrefs', () => {
   it('keeps valid saved choices', () => {
+    expect(parsePrefs({ channel: 'kakao', tone: 'friendly', concise: false, model: 'claude-haiku-5-5' })).toEqual({
+      channel: 'kakao',
+      tone: 'friendly',
+      concise: false,
+      model: 'claude-haiku-5-5',
+    });
+  });
+
+  it('fills fields added later with defaults when reading prefs saved before them', () => {
     expect(parsePrefs({ channel: 'kakao', tone: 'friendly', concise: false })).toEqual({
       channel: 'kakao',
       tone: 'friendly',
       concise: false,
+      model: DEFAULT_PREFS.model,
     });
   });
 
   it('falls back per field, and wholesale when nothing is stored', () => {
-    expect(parsePrefs({ channel: 'fax', tone: 'polite', concise: 'yes' })).toEqual({
+    expect(parsePrefs({ channel: 'fax', tone: 'polite', concise: 'yes', model: 'gpt' })).toEqual({
       ...DEFAULT_PREFS,
       tone: 'polite',
     });

@@ -9,6 +9,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Kbd } from '@/components/ui/kbd';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
@@ -17,12 +18,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   CHANNELS,
+  MODELS,
   MODES,
   TONES,
   type Correction,
   type ErrorKind,
   type HandoffField,
   type Mode,
+  type ModelId,
   type PanelState,
   type Prefs,
   type RewriteRequest,
@@ -57,6 +60,11 @@ const LOAD_FAILED: ErrorState = {
   error: 'other',
   message: '패널을 불러오지 못했어요. 다시 시도해 주세요.',
 };
+
+const MODEL_ITEMS = (Object.entries(MODELS) as [ModelId, (typeof MODELS)[ModelId]][]).map(([value, { label }]) => ({
+  value,
+  label,
+}));
 
 const SHORTCUT = /Mac/.test(navigator.userAgent) ? '⌘↵' : 'Ctrl+↵';
 
@@ -218,7 +226,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
         </header>
         <CollapsibleContent id="settings" keepMounted>
           <Card size="sm">
-            <CardContent>
+            <CardContent className="flex flex-col gap-5">
               <form onSubmit={onSaveKey}>
                 <Field>
                   <FieldLabel htmlFor="api-key">Claude API 키</FieldLabel>
@@ -256,6 +264,25 @@ function Panel({ loaded }: { loaded: Loaded }) {
                   </div>
                 </Field>
               </form>
+              <Field>
+                <FieldLabel htmlFor="model">모델</FieldLabel>
+                <Select
+                  items={MODEL_ITEMS}
+                  value={prefs.model}
+                  onValueChange={(model) => model && updatePrefs({ model })}
+                >
+                  <SelectTrigger id="model" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MODEL_ITEMS.map(({ value, label }) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
             </CardContent>
           </Card>
         </CollapsibleContent>

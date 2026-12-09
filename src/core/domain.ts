@@ -1,6 +1,8 @@
 export type Channel = 'email' | 'slack' | 'kakao';
 export type Tone = 'polite' | 'neutral' | 'friendly';
 export type Mode = 'rewrite' | 'proofread';
+export type ModelId = 'claude-opus-5-5' | 'claude-haiku-5-5';
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export interface RewriteRequest {
   mode: Mode;
@@ -9,6 +11,7 @@ export interface RewriteRequest {
   channel: Channel;
   tone: Tone;
   concise: boolean;
+  model: ModelId;
 }
 
 export interface Correction {
@@ -42,6 +45,7 @@ export interface Prefs {
   channel: Channel;
   tone: Tone;
   concise: boolean;
+  model: ModelId;
 }
 
 interface Option {
@@ -98,6 +102,23 @@ export const MODES: Record<Mode, Option> = {
   },
 };
 
+export interface ModelSpec {
+  label: string;
+  apiModel: string;
+  effort: Effort;
+  serverFallback: boolean;
+}
+
+export const MODELS: Record<ModelId, ModelSpec> = {
+  'claude-opus-5-5': { label: 'Opus 5.5 · 품질 우선', apiModel: 'claude-opus-5-5', effort: 'low', serverFallback: true },
+  'claude-haiku-5-5': {
+    label: 'Haiku 5.5 · 빠르고 저렴',
+    apiModel: 'claude-haiku-5-5',
+    effort: 'low',
+    serverFallback: false,
+  },
+};
+
 export const STORAGE_KEYS = { apiKey: 'apiKey', prefs: 'prefs', handoff: 'handoff' } as const;
 
-export const DEFAULT_PREFS: Prefs = { channel: 'slack', tone: 'neutral', concise: true };
+export const DEFAULT_PREFS: Prefs = { channel: 'slack', tone: 'neutral', concise: true, model: 'claude-opus-5-5' };

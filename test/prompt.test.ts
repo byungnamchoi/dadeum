@@ -9,6 +9,7 @@ const base: RewriteRequest = {
   channel: 'email',
   tone: 'polite',
   concise: false,
+  model: 'claude-opus-5-5',
 };
 
 const channels = Object.keys(CHANNELS) as Channel[];
