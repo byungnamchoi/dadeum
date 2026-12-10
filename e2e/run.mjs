@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -37,11 +38,31 @@ async function until(check, what, timeout = 10000) {
   }
 }
 
+const ARTICLE = await readFile(new URL('./fixtures/article.html', import.meta.url));
+const server = createServer((req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/strict') {
+    const csp = "default-src 'none'; frame-src 'none'; style-src 'unsafe-inline'";
+    return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }).end(ARTICLE);
+  }
+  if (url.pathname === '/frame') {
+    const src = url.searchParams.get('src') ?? '';
+    return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<iframe src="${src.replaceAll('"', '&quot;')}"></iframe>`);
+  }
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(ARTICLE);
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const site = `http://127.0.0.1:${server.address().port}`;
+
 const userDataDir = await mkdtemp(path.join(tmpdir(), 'dadeum-e2e-'));
 const context = await chromium.launchPersistentContext(userDataDir, {
   channel: 'chromium',
   headless: true,
-  args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+  args: [
+    `--disable-extensions-except=${extensionPath}`,
+    `--load-extension=${extensionPath}`,
+    '--enable-unsafe-extension-debugging',
+  ],
 });
 
 try {
@@ -339,10 +360,172 @@ try {
   await bootPage.close();
   step('boot failure shows an error whose "다시 시도" loads the panel');
 
+  const browserCdp = await context.browser().newBrowserCDPSession();
+  async function clickAction(tab) {
+    const { targetInfos } = await browserCdp.send('Target.getTargets', { filter: [{}] });
+    const target = targetInfos.find((t) => t.type === 'tab' && t.url === tab.url());
+    assert.ok(target, `a tab target for ${tab.url()}`);
+    await browserCdp.send('Extensions.triggerAction', { id: extensionId, targetId: target.targetId });
+  }
+  const overlayState = (tab) => tab.evaluate(() => [...document.querySelectorAll('dadeum-overlay')].map((el) => el.dataset.state));
+  const waitState = (tab, state) =>
+    tab.waitForFunction((want) => document.querySelector('dadeum-overlay')?.dataset.state === want, state);
+  const settled = async (frame) => {
+    const box = async () => JSON.stringify(await (await frame.frameElement()).boundingBox());
+    let last = null;
+    for (let current = await box(); current !== last; current = await box()) {
+      last = current;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  const panelFrame = async (tab) => {
+    let frame;
+    await until(() => (frame = tab.frames().find((f) => f.url().startsWith(`${origin}/panel/panel.html#overlay=`))), 'the overlay panel frame');
+    await frame.getByLabel('내 초안').waitFor();
+    await settled(frame);
+    return frame;
+  };
+  const geometry = (tab) =>
+    tab.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      bodyWidth: document.body.getBoundingClientRect().width,
+      scrollY: window.scrollY,
+    }));
+  const watchErrors = (tab) => {
+    tab.on('console', (msg) => msg.type() === 'error' && consoleErrors.push(`${tab.url()}: ${msg.text()}`));
+    tab.on('pageerror', (err) => consoleErrors.push(`${tab.url()}: ${err}`));
+  };
+
+  await worker.evaluate((apiKey) => chrome.storage.local.set({ apiKey }), API_KEY);
+  const tabA = await context.newPage();
+  watchErrors(tabA);
+  await tabA.goto(`${site}/article?tab=a`);
+  await tabA.evaluate(() => window.scrollTo(0, 300));
+  const before = await geometry(tabA);
+  await clickAction(tabA);
+  await waitState(tabA, 'expanded');
+  const frameA = await panelFrame(tabA);
+  await clickAction(tabA);
+  await waitState(tabA, 'collapsed');
+  assert.deepEqual(await overlayState(tabA), ['collapsed'], 'one overlay host after two invocations, toggled to collapsed');
+  assert.ok(tabA.frames().includes(frameA) && !frameA.isDetached(), 'collapsing keeps the panel frame mounted');
+  await clickAction(tabA);
+  await waitState(tabA, 'expanded');
+  await settled(frameA);
+  assert.deepEqual(await geometry(tabA), before, 'page width and scroll position unchanged with the layer open');
+  step('toolbar action injects the overlay once; the second click collapses it; page layout and scroll unchanged');
+
+  const sent = requests.length;
+  await frameA.getByLabel('내 초안').fill(DRAFT);
+  await frameA.getByRole('button', { name: '다듬기' }).click();
+  await until(() => requests.length === sent + 1, 'the overlay request');
+  await frameA.locator('#result-text').waitFor();
+  assert.equal(await frameA.locator('#result-text').innerText(), RESULT.text);
+  await tabA.evaluate(() => navigator.clipboard.writeText('before copy'));
+  await frameA.getByRole('button', { name: '복사', exact: true }).click();
+  await frameA.getByRole('button', { name: '복사됨' }).waitFor();
+  assert.equal(await tabA.evaluate(() => navigator.clipboard.readText()), RESULT.text);
+  step('the layer frame is the extension panel; 다듬기 → result → 복사 works inside it and fills the clipboard');
+
+  await frameA.getByRole('button', { name: '다듬 닫기' }).click();
+  await tabA.waitForFunction(() => !document.querySelector('dadeum-overlay'));
+  await clickAction(tabA);
+  await waitState(tabA, 'expanded');
+  const reopenedA = await panelFrame(tabA);
+  assert.equal(await reopenedA.getByLabel('내 초안').inputValue(), DRAFT, 'draft back after closing and reopening');
+  const tabB = await context.newPage();
+  watchErrors(tabB);
+  await tabB.goto(`${site}/article?tab=b`);
+  await clickAction(tabB);
+  const frameB = await panelFrame(tabB);
+  assert.equal(await frameB.getByLabel('내 초안').inputValue(), DRAFT, 'draft follows to another tab');
+  await frameB.getByLabel('내 초안').fill('다른 탭에서 고친 초안');
+  await reopenedA.waitForFunction(() => document.querySelector('#draft').value === '다른 탭에서 고친 초안');
+  const draftStore = await worker.evaluate(async () => ({
+    session: (await chrome.storage.session.get('draft')).draft,
+    local: await chrome.storage.local.get(null),
+  }));
+  assert.equal(draftStore.session.draft, '다른 탭에서 고친 초안');
+  assert.ok(!('draft' in draftStore.local), 'the draft never reaches chrome.storage.local');
+  step('draft survives close and reopen, follows to another tab, stays in sync, and lives only in storage.session');
+
+  const tabIdOf = (frame) => frame.evaluate(() => chrome.tabs.getCurrent().then((tab) => tab.id));
+  const [idA, idB] = [await tabIdOf(reopenedA), await tabIdOf(frameB)];
+  assert.notEqual(idA, idB);
+  const channelOf = (surface) =>
+    surface.evaluate(() => document.querySelector('[aria-pressed="true"]')?.textContent);
+  const noted = (surface) => surface.getByRole('status').filter({ hasText: '채널을 골랐어요' }).count();
+  const [channelB, channelSide] = [await channelOf(frameB), await channelOf(page)];
+  assert.notEqual(channelB, '슬랙');
+  await worker.evaluate(
+    (handoff) => chrome.storage.session.set({ handoff }),
+    { to: { kind: 'overlay', tabId: idA }, field: 'context', text: '탭 A에서 고른 글', channel: 'slack' },
+  );
+  await reopenedA.waitForFunction(() => document.querySelector('#context').value === '탭 A에서 고른 글');
+  await reopenedA.getByRole('status').filter({ hasText: '슬랙 채널을 골랐어요' }).waitFor();
+  assert.equal(await reopenedA.evaluate(() => document.activeElement?.id), 'draft', 'tab A takes focus for the hand-off');
+  assert.deepEqual(await worker.evaluate(() => chrome.storage.session.get('handoff')), {}, 'tab A consumed the hand-off');
+  assert.equal(await noted(frameB), 0, 'tab B does not apply it');
+  assert.equal(await channelOf(frameB), channelB, "tab B's channel is untouched");
+  assert.equal(await noted(page), 0, 'the window-addressed panel does not apply it');
+  assert.equal(await channelOf(page), channelSide);
+  step("a hand-off addressed to tab A is taken and applied by tab A's overlay only, not tab B's or the window's panel");
+
+  const strict = await context.newPage();
+  watchErrors(strict);
+  await strict.goto(`${site}/strict`);
+  await clickAction(strict);
+  await waitState(strict, 'expanded');
+  const strictFrame = await panelFrame(strict);
+  assert.equal(await strictFrame.getByRole('button', { name: '다듬기' }).isVisible(), true);
+  step("a page with CSP default-src 'none'; frame-src 'none' still shows a working overlay");
+
+  const overlayUrl = reopenedA.url();
+  const hostile = await context.newPage();
+  for (const src of [`${origin}/panel/panel.html`, overlayUrl]) {
+    await hostile.goto(`${site}/frame?src=${encodeURIComponent(src)}`);
+    await hostile.waitForLoadState('load');
+    const framed = hostile.frames()[1];
+    assert.ok(!framed.url().startsWith(origin), `the browser refuses to frame ${src} from a web page`);
+  }
+  const probe = await context.newPage();
+  await probe.goto(`${origin}/panel/panel.html`);
+  await probe.getByLabel('내 초안').waitFor();
+  const beforeProbe = requests.length;
+  for (const hash of ['', '#overlay=forged-token', new URL(overlayUrl).hash]) {
+    await probe.evaluate((src) => {
+      document.querySelector('iframe')?.remove();
+      const frame = document.createElement('iframe');
+      frame.src = src;
+      document.body.append(frame);
+      return new Promise((resolve) => frame.addEventListener('load', resolve));
+    }, `${origin}/panel/panel.html${hash}`);
+    const inner = probe.frames()[1];
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(await inner.evaluate(() => document.getElementById('root').childElementCount), 0, `inert with "${hash}"`);
+    assert.equal(await inner.evaluate(() => document.querySelectorAll('button, textarea, input').length), 0);
+  }
+  assert.equal(requests.length, beforeProbe, 'an inert panel sends nothing');
+  await probe.close();
+  await hostile.close();
+  step("framing the panel is refused by the browser; a panel framed without its tab's token renders nothing");
+
+  const internal = await context.newPage();
+  await internal.goto('chrome://version');
+  const sidePanels = () => worker.evaluate(() => chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] }).then((c) => c.length));
+  assert.equal(await sidePanels(), 0);
+  await clickAction(internal);
+  let opened = 0;
+  for (let tries = 0; tries < 40 && !(opened = await sidePanels()); tries++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(opened, 1, 'the side panel opens on chrome:// pages');
+  step('on a chrome:// page the action opens the side panel instead');
+
   assert.deepEqual(consoleErrors, [], 'no console errors on the panel page');
   step('no console errors');
   console.log('\ne2e passed');
 } finally {
   await context.close();
+  server.close();
   await rm(userDataDir, { recursive: true, force: true });
 }

@@ -93,7 +93,7 @@ function createOverlay() {
     if (frame) return frame;
     frame = document.createElement('iframe');
     frame.title = '다듬 패널';
-    frame.allow = 'clipboard-write';
+    frame.allow = 'clipboard-write *';
     frame.src = `${chrome.runtime.getURL('panel/panel.html')}#overlay=${token}`;
     layer.append(frame);
     return frame;

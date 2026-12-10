@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>사내 소식 · 하반기 협업 도구 개편 안내</title>
+    <style>
+      :root { color-scheme: light; --ink: #1d232b; --muted: #5b6472; --line: #e3e6ea; --brand: #2b59c3; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 16px/1.75 system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; color: var(--ink); background: #fff; }
+      header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; height: 60px; padding: 0 28px; background: #fff; border-bottom: 1px solid var(--line); }
+      header .logo { font-weight: 800; font-size: 19px; color: var(--brand); }
+      header nav { display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
+      header .me { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 14px; }
+      header .avatar { width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #ef4444); }
+      .hero { height: 260px; background: radial-gradient(circle at 20% 30%, #ffd166 0 12%, transparent 13%), radial-gradient(circle at 70% 60%, #06d6a0 0 16%, transparent 17%), radial-gradient(circle at 90% 20%, #ef476f 0 10%, transparent 11%), repeating-linear-gradient(45deg, #118ab2 0 18px, #073b4c 18px 36px); }
+      .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 48px; max-width: 1120px; margin: 0 auto; padding: 36px 28px 80px; }
+      h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.3; }
+      .meta { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+      h2 { margin: 36px 0 8px; font-size: 21px; }
+      blockquote { margin: 20px 0; padding: 12px 18px; border-left: 4px solid var(--brand); background: #f3f6fd; }
+      aside { font-size: 14px; color: var(--muted); }
+      aside section { padding: 16px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 16px; }
+      aside h3 { margin: 0 0 6px; font-size: 15px; color: var(--ink); }
+      table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+      td, th { border: 1px solid var(--line); padding: 8px 10px; text-align: left; }
+      @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } header nav { display: none; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="logo">팀노트</span>
+      <nav><a>홈</a><a>공지</a><a>프로젝트</a><a>자료실</a><a>일정</a></nav>
+      <div class="me"><span>김지현 님</span><span class="avatar" aria-hidden="true"></span></div>
+    </header>
+    <div class="hero" role="img" aria-label="소식 배너"></div>
+    <div class="wrap">
+      <main>
+        <h1>하반기 협업 도구 개편 안내</h1>
+        <p class="meta">경영지원팀 · 2026년 12월 9일 · 읽는 데 4분</p>
+        <p>안녕하세요, 경영지원팀입니다. 다음 달 첫째 주부터 사내 메신저와 메일, 일정 관리 도구가 하나의 작업 공간으로 합쳐집니다. 그동안 도구마다 따로 쓰던 알림과 파일 공유 방식이 바뀌니, 아래 내용을 미리 읽어 두시면 전환이 훨씬 수월합니다.</p>
+        <p>이번 개편의 목표는 흩어진 대화를 줄이는 것입니다. 지난 분기 설문에서 응답자의 62%가 "같은 내용을 메일과 메신저에 두 번 보낸 적이 있다"고 답했습니다. 앞으로는 프로젝트 채널에 올린 공지가 관련 메일함과 일정에도 자동으로 연결됩니다.</p>
+        <blockquote>전환 기간에는 기존 메일 주소와 메신저 계정을 그대로 쓸 수 있습니다. 데이터 이전은 경영지원팀이 일괄로 진행합니다.</blockquote>
+        <h2>무엇이 달라지나요</h2>
+        <p>첫째, 채널별 알림 설정이 하나로 합쳐집니다. 업무 시간 밖에는 멘션과 긴급 표시가 붙은 메시지만 알림이 울립니다. 둘째, 외부 협력사와 나누는 대화는 별도의 공유 채널로 옮겨지며, 공유 채널에 올린 파일은 30일 뒤 자동으로 보관함으로 이동합니다.</p>
+        <p>셋째, 회의 일정에 회의록 문서가 자동으로 붙습니다. 회의가 끝나면 참석자에게 요약과 할 일 목록이 전달되고, 할 일은 각자의 일정에 마감일과 함께 표시됩니다. 회의록은 회의 주최자가 수정할 수 있습니다.</p>
+        <table>
+          <thead><tr><th>일정</th><th>내용</th><th>대상</th></tr></thead>
+          <tbody>
+            <tr><td>1월 5일</td><td>계정 이전 및 첫 로그인</td><td>전 직원</td></tr>
+            <tr><td>1월 7일</td><td>팀별 채널 정리 워크숍</td><td>팀장</td></tr>
+            <tr><td>1월 12일</td><td>기존 메신저 읽기 전용 전환</td><td>전 직원</td></tr>
+          </tbody>
+        </table>
+        <h2>준비해 주실 것</h2>
+        <p>개인 메신저 대화방 가운데 업무 자료가 담긴 곳이 있다면 1월 2일까지 팀 채널로 옮겨 주세요. 개인 대화방은 이전 대상이 아닙니다. 외부 협력사 담당자의 연락처는 주소록에 회사명과 함께 저장해 두시면 공유 채널 초대가 자동으로 진행됩니다.</p>
+        <p>문의는 경영지원팀 채널이나 내선 2040으로 주세요. 자주 묻는 질문은 자료실의 "협업 도구 전환 가이드"에 정리해 두었습니다. 전환 첫 주에는 층마다 도우미가 상주하니 편하게 찾아 주세요.</p>
+        <h2>자주 묻는 질문</h2>
+        <p><strong>기존 메일은 어떻게 되나요?</strong> 지난 3년치 메일은 그대로 옮겨지고, 그보다 오래된 메일은 보관함에서 검색할 수 있습니다.</p>
+        <p><strong>모바일 앱도 바뀌나요?</strong> 1월 5일 이후 새 앱을 설치하면 기존 앱은 자동으로 로그아웃됩니다. 사내 보안 정책에 따라 개인 기기에서는 2단계 인증이 필요합니다.</p>
+        <p><strong>공유 채널에 협력사를 직접 초대해도 되나요?</strong> 팀장 승인 후 초대할 수 있습니다. 초대받은 협력사는 해당 채널의 대화와 파일만 볼 수 있습니다.</p>
+      </main>
+      <aside>
+        <section><h3>이번 주 공지</h3><p>12월 연말 정산 서류 제출 마감은 12월 20일입니다.</p></section>
+        <section><h3>자료실</h3><p>협업 도구 전환 가이드, 채널 이름 규칙, 외부 공유 체크리스트</p></section>
+        <section><h3>담당자</h3><p>경영지원팀 박서윤 · 내선 2040</p></section>
+      </aside>
+    </div>
+  </body>
+</html>
