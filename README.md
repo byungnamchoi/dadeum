@@ -102,3 +102,7 @@ claude.ai 구독(Pro, Max)과 Claude Console은 별개입니다. 구독이 있�
 
 - `claude-opus-5-5`(기본): effort `low`. 안전 분류기가 요청을 거절하면 서버 쪽에서 대체 모델로 다시 시도합니다(`fallbacks: "default"`).
 - `claude-haiku-5-5`: effort `low`. 이 모델은 서버 쪽 대체가 없어 `fallbacks`와 그 베타 헤더를 보내지 않습니다. 거절되면 표현을 바꿔 다시 시도해야 합니다.
+
+## 라이선스
+
+[MIT](LICENSE)
