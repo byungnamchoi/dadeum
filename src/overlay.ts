@@ -13,12 +13,15 @@ const CSS = `
   opacity: 0.6;
 }
 .pill {
-  position: absolute; top: 0; right: 0; box-sizing: border-box; width: 44px; height: 44px; overflow: hidden; pointer-events: none;
+  position: absolute; inset: 0; box-sizing: border-box; display: grid; place-items: center; overflow: hidden;
   border: 1px solid rgb(255 255 255 / 0.35); border-radius: 22px; background: #1f6f5c;
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.18), 0 6px 18px rgb(0 0 0 / 0.16);
 }
-.word { position: absolute; top: 0; left: 14px; width: 28px; line-height: 42px; white-space: nowrap; visibility: hidden; }
-.pen { position: absolute; top: 11px; right: 11px; width: 20px; height: 20px; }
+.word, .typo { grid-area: 1 / 1; white-space: nowrap; }
+.typo { opacity: 0; }
+.spark { position: absolute; fill: #fff; opacity: 0; }
+.spark.big { top: 4px; right: 4px; width: 14px; height: 14px; }
+.spark.small { bottom: 6px; left: 5px; width: 9px; height: 9px; }
 .fab:hover, .fab:focus-visible, .fab[aria-expanded='true'], .fab.dragging { opacity: 1; }
 .fab:focus-visible { outline: 3px solid #1f6f5c; outline-offset: 3px; box-shadow: 0 0 0 2px #fff; }
 .fab.dragging { cursor: grabbing; }
@@ -34,28 +37,17 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
 }
 @media (prefers-reduced-motion: no-preference) {
   .fab { transition: opacity 120ms ease-out; }
-  .fab.writes .pill { animation: open 5s linear infinite; }
-  .fab.writes .word { visibility: visible; animation: ink 5s linear infinite; }
-  .fab.writes .pen { animation: write 5s linear infinite; }
+  .fab.writes .typo { animation: typo 5s linear infinite; }
+  .fab.writes .word { animation: fixed 5s linear infinite; }
+  .fab.writes .spark { animation: twinkle 5s ease-in-out infinite; }
+  .fab.writes .spark.small { animation-delay: 140ms; }
   .fab.writes:hover *, .fab.writes:focus-visible *, .fab.writes.dragging * { animation: none; }
-  .fab.writes:hover .word, .fab.writes:focus-visible .word, .fab.writes.dragging .word { visibility: hidden; }
-  @keyframes open { 0%, 78%, 100% { width: 44px; } 4%, 72% { width: 88px; } }
-  @keyframes ink {
-    0%, 6% { clip-path: inset(0 100% 0 0); opacity: 1; }
-    30%, 68% { clip-path: inset(0 0 0 0); opacity: 1; }
-    72%, 100% { clip-path: inset(0 0 0 0); opacity: 0; }
-  }
-  @keyframes write {
-    0%, 2%, 36%, 100% { transform: translate(0, 0); }
-    6% { transform: translate(-42.7px, -9px); }
-    9% { transform: translate(-39.2px, -2px); }
-    12% { transform: translate(-35.7px, -9px); }
-    15% { transform: translate(-32.2px, -2px); }
-    18% { transform: translate(-28.7px, -9px); }
-    21% { transform: translate(-25.2px, -2px); }
-    24% { transform: translate(-21.7px, -9px); }
-    27% { transform: translate(-18.2px, -2px); }
-    30% { transform: translate(-14.7px, -9px); }
+  @keyframes typo { 0%, 38% { opacity: 1; filter: blur(0); } 46%, 96% { opacity: 0; filter: blur(2px); } 100% { opacity: 1; filter: blur(0); } }
+  @keyframes fixed { 0%, 38% { opacity: 0; transform: scale(0.88); } 46%, 96% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+  @keyframes twinkle {
+    0%, 34% { opacity: 0; transform: scale(0) rotate(0deg); }
+    42% { opacity: 1; transform: scale(1) rotate(45deg); }
+    52%, 100% { opacity: 0; transform: scale(0) rotate(90deg); }
   }
   .layer:not([hidden]) { animation: rise 140ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
@@ -66,27 +58,30 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
 `;
 
 const SVG = 'http://www.w3.org/2000/svg';
-const PEN = ['M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z', 'm15 5 4 4'];
+const SPARK = 'M12 0C12 7 17 12 24 12C17 12 12 17 12 24C12 17 7 12 0 12C7 12 12 7 12 0Z';
 
-function penButton() {
+function text(className: string, value: string) {
+  const el = document.createElement('span');
+  el.className = className;
+  el.textContent = value;
+  return el;
+}
+
+function spark(size: string) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', `spark ${size}`);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', SPARK);
+  svg.append(path);
+  return svg;
+}
+
+function label() {
   const pill = document.createElement('span');
   pill.className = 'pill';
   pill.setAttribute('aria-hidden', 'true');
-  const word = document.createElement('span');
-  word.className = 'word';
-  word.textContent = '다듬';
-  const pen = document.createElementNS(SVG, 'svg');
-  pen.setAttribute('class', 'pen');
-  pen.setAttribute('viewBox', '0 0 24 24');
-  for (const [name, value] of Object.entries({ fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) {
-    pen.setAttribute(name, value);
-  }
-  for (const d of PEN) {
-    const path = document.createElementNS(SVG, 'path');
-    path.setAttribute('d', d);
-    pen.append(path);
-  }
-  pill.append(word, pen);
+  pill.append(text('typo', '닫읆'), text('word', '다듬'), spark('big'), spark('small'));
   return pill;
 }
 
@@ -119,7 +114,7 @@ function mount({ token, offset: saved }: OverlayInit) {
   const fab = document.createElement('button');
   fab.type = 'button';
   fab.className = 'fab';
-  fab.append(penButton());
+  fab.append(label());
   fab.title = '다듬 · 끌어서 옮길 수 있어요';
   fab.setAttribute('aria-controls', 'dadeum-layer');
   fab.setAttribute('aria-expanded', 'false');

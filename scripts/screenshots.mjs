@@ -42,7 +42,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 await mkdir(out, { recursive: true });
 const profile = await mkdtemp(path.join(tmpdir(), 'dadeum-shots-'));
 const context = await chromium.launchPersistentContext(profile, {
-  channel: 'chromium', headless: true, colorScheme: 'light', viewport: VIEW, deviceScaleFactor: 1,
+  channel: 'chromium', headless: true, colorScheme: 'light', reducedMotion: 'reduce', viewport: VIEW, deviceScaleFactor: 1,
   args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
 });
 try {
