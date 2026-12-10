@@ -4,10 +4,13 @@
   "version": "0.1.0",
   "description": "보낼 메시지 초안을 채널과 말투에 맞게 다듬고 맞춤법을 바로잡아 주는 사이드 패널",
   "minimum_chrome_version": "123",
-  "permissions": ["sidePanel", "contextMenus", "storage"],
+  "permissions": ["sidePanel", "contextMenus", "storage", "activeTab", "scripting"],
   "host_permissions": ["https://api.anthropic.com/*"],
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "panel/panel.html" },
+  "web_accessible_resources": [
+    { "resources": ["panel/panel.html"], "matches": ["http://*/*", "https://*/*"], "use_dynamic_url": true }
+  ],
   "action": {
     "default_title": "다듬 열기",
     "default_icon": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" }

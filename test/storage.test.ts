@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFS, STYLE_SAMPLES_MAX } from '../src/core/domain';
-import { parseApiKey, parseHandoff, parsePrefs, parseStyleSamples } from '../src/core/storage';
+import { parseApiKey, parseDraft, parseHandoff, parsePrefs, parseStyleSamples, parseSurface } from '../src/core/storage';
 
 describe('parsePrefs', () => {
   it('keeps valid saved choices', () => {
@@ -31,26 +31,50 @@ describe('parsePrefs', () => {
 });
 
 describe('parseHandoff', () => {
-  it('accepts a well-formed hand-off and rejects anything else', () => {
-    expect(parseHandoff({ windowId: 3, field: 'context', text: '받은 메시지' })).toEqual({
-      windowId: 3,
+  const side = { kind: 'side', windowId: 3 };
+  const overlay = { kind: 'overlay', tabId: 9 };
+
+  it('accepts a well-formed hand-off for either surface and rejects anything else', () => {
+    expect(parseHandoff({ to: side, field: 'context', text: '받은 메시지' })).toEqual({
+      to: side,
       field: 'context',
       text: '받은 메시지',
     });
-    expect(parseHandoff({ windowId: 3, field: 'subject', text: 'x' })).toBeNull();
-    expect(parseHandoff({ windowId: 3, field: 'draft', text: 'x', channel: 'email' })).toEqual({
-      windowId: 3,
+    expect(parseHandoff({ to: overlay, field: 'draft', text: 'x', channel: 'email' })).toEqual({
+      to: overlay,
       field: 'draft',
       text: 'x',
       channel: 'email',
     });
-    expect(parseHandoff({ windowId: 3, field: 'draft', text: 'x', channel: 'fax' })).toEqual({
-      windowId: 3,
+    expect(parseHandoff({ to: side, field: 'draft', text: 'x', channel: 'fax' })).toEqual({
+      to: side,
       field: 'draft',
       text: 'x',
       channel: undefined,
     });
+    expect(parseHandoff({ to: side, field: 'subject', text: 'x' })).toBeNull();
+    expect(parseHandoff({ to: { kind: 'overlay', windowId: 3 }, field: 'draft', text: 'x' })).toBeNull();
+    expect(parseHandoff({ windowId: 3, field: 'draft', text: 'x' })).toBeNull();
     expect(parseHandoff(undefined)).toBeNull();
+  });
+});
+
+describe('parseDraft', () => {
+  it('keeps a saved draft and rejects malformed ones', () => {
+    const saved = { draft: '자료 보낼게요', context: '', writer: 'a' };
+    expect(parseDraft(saved)).toEqual(saved);
+    expect(parseDraft({ draft: 'x', context: 3, writer: 'a' })).toBeNull();
+    expect(parseDraft({ draft: 'x', context: '' })).toBeNull();
+    expect(parseDraft(undefined)).toBeNull();
+  });
+});
+
+describe('parseSurface', () => {
+  it('reads either surface and rejects anything else', () => {
+    expect(parseSurface({ kind: 'overlay', tabId: 4 })).toEqual({ kind: 'overlay', tabId: 4 });
+    expect(parseSurface({ kind: 'side', windowId: 1 })).toEqual({ kind: 'side', windowId: 1 });
+    expect(parseSurface({ kind: 'overlay', tabId: '4' })).toBeNull();
+    expect(parseSurface(null)).toBeNull();
   });
 });
 

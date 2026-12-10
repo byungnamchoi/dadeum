@@ -8,6 +8,7 @@ import {
   CopyIcon,
   DiffIcon,
   KeyRoundIcon,
+  MinusIcon,
   SettingsIcon,
   SparklesIcon,
   Trash2Icon,
@@ -38,6 +39,7 @@ import {
   STYLE_SAMPLES_MAX,
   TONES,
   type Channel,
+  type Draft,
   type ErrorKind,
   type HandoffField,
   type HistoryEntry,
@@ -47,20 +49,26 @@ import {
   type Prefs,
   type RewriteRequest,
   type RewriteResult,
+  type Surface,
 } from '../core/domain';
 import { diffSegments, type Segment } from '../core/diff';
 import { addHistory, historyEntry, removeHistory } from '../core/history';
 import { errorState, NO_KEY } from '../core/response';
 import { requestRewrite } from './api';
 import {
+  controlOverlay,
   deleteApiKey,
+  identifySurface,
   loadApiKey,
+  loadDraft,
   loadHistory,
   loadPrefs,
   loadStyleSamples,
+  onDraftFromElsewhere,
   onHandoff,
   pendingHandoff,
   saveApiKey,
+  saveDraft,
   savePrefs,
   saveStyleSamples,
   takeHandoff,
@@ -98,23 +106,35 @@ interface Loaded {
   styleSamples: string;
   history: HistoryEntry[];
   handoff: unknown;
+  draft: Draft | null;
+  surface: Surface;
 }
 
-type Boot = { kind: 'loading' } | ({ kind: 'ready' } & Loaded) | { kind: 'failed' };
+type Boot = { kind: 'loading' } | ({ kind: 'ready' } & Loaded) | { kind: 'failed' } | { kind: 'inert' };
+
+async function load(): Promise<Boot> {
+  const surface = await identifySurface();
+  if (!surface) return { kind: 'inert' };
+  const [prefs, apiKey, styleSamples, history, handoff, draft] = await Promise.all([
+    loadPrefs(),
+    loadApiKey(),
+    loadStyleSamples(),
+    loadHistory(),
+    pendingHandoff(),
+    loadDraft(),
+  ]);
+  return { kind: 'ready', surface, prefs, apiKey, styleSamples, history, handoff, draft };
+}
 
 export function App() {
   const [boot, setBoot] = useState<Boot>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    Promise.all([loadPrefs(), loadApiKey(), loadStyleSamples(), loadHistory(), pendingHandoff()]).then(
-      ([prefs, apiKey, styleSamples, history, handoff]) =>
-        setBoot({ kind: 'ready', prefs, apiKey, styleSamples, history, handoff }),
-      (err: unknown) => {
+    load().then(setBoot, (err: unknown) => {
         console.error(err);
         setBoot({ kind: 'failed' });
-      },
-    );
+    });
   }, [attempt]);
 
   function retry() {
@@ -124,6 +144,7 @@ export function App() {
 
   switch (boot.kind) {
     case 'loading':
+    case 'inert':
       return null;
     case 'failed':
       return (
@@ -146,8 +167,10 @@ function Panel({ loaded }: { loaded: Loaded }) {
     state: { kind: 'idle' },
     request: null,
   });
-  const [draft, setDraft] = useState('');
-  const [context, setContext] = useState('');
+  const embedded = loaded.surface.kind === 'overlay';
+  const [draft, setDraft] = useState(loaded.draft?.draft ?? '');
+  const [context, setContext] = useState(loaded.draft?.context ?? '');
+  const synced = useRef<{ draft: string; context: string } | null>(loaded.draft);
   const [prefs, setPrefs] = useState(initialPrefs);
   const [savedKey, setSavedKey] = useState(initialKey);
   const [keyInput, setKeyInput] = useState('');
@@ -228,6 +251,39 @@ function Panel({ loaded }: { loaded: Loaded }) {
 
   useEffect(() => savePrefs(prefs), [prefs]);
 
+  useEffect(() => {
+    if (synced.current?.draft === draft && synced.current.context === context) return;
+    synced.current = null;
+    saveDraft(draft, context);
+  }, [draft, context]);
+
+  useEffect(
+    () =>
+      onDraftFromElsewhere((remote) => {
+        synced.current = remote;
+        setDraft(remote.draft);
+        setContext(remote.context);
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!embedded) return;
+    document.documentElement.dataset.surface = 'overlay';
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) controlOverlay('collapse');
+    };
+    const onFocus = () => {
+      if (document.activeElement === document.body) (initialKey ? draftRef : keyRef).current?.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [embedded, initialKey]);
+
   function onComposeKeyDown(event: KeyboardEvent) {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canSubmit) {
       event.preventDefault();
@@ -258,7 +314,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
 
   useEffect(() => {
     async function applyHandoff(raw: unknown) {
-      const handoff = await takeHandoff(raw);
+      const handoff = await takeHandoff(raw, loaded.surface);
       if (!handoff) return;
       (handoff.field === 'draft' ? setDraft : setContext)(handoff.text);
       if (handoff.channel) updatePrefs({ channel: handoff.channel });
@@ -268,6 +324,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
     }
 
     if (!initialKey) keyRef.current?.focus();
+    else if (embedded) draftRef.current?.focus();
     applyHandoff(loaded.handoff).catch(console.error);
     return onHandoff((raw) => applyHandoff(raw).catch(console.error));
   }, [loaded]);
@@ -289,10 +346,22 @@ function Panel({ loaded }: { loaded: Loaded }) {
       >
         <header className="flex items-center justify-between">
           <h1 className="font-heading text-lg font-semibold tracking-tight">다듬</h1>
-          <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-            <SettingsIcon data-icon="inline-start" />
-            설정
-          </CollapsibleTrigger>
+          <div className="flex items-center gap-1">
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+              <SettingsIcon data-icon="inline-start" />
+              설정
+            </CollapsibleTrigger>
+            {embedded && (
+              <>
+                <Button variant="ghost" size="icon-sm" aria-label="다듬 접기" title="접기 (Esc)" onClick={() => controlOverlay('collapse')}>
+                  <MinusIcon />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label="다듬 닫기" title="이 탭에서 닫기" onClick={() => controlOverlay('close')}>
+                  <XIcon />
+                </Button>
+              </>
+            )}
+          </div>
         </header>
         <CollapsibleContent id="settings" keepMounted>
           <Card size="sm">

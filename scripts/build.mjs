@@ -37,7 +37,7 @@ await viteBuild({
 });
 
 await build({
-  entryPoints: { background: path('src/background.ts') },
+  entryPoints: { background: path('src/background.ts'), overlay: path('src/overlay.ts') },
   outdir: path('dist'),
   bundle: true,
   format: 'iife',

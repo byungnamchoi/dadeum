@@ -55,8 +55,10 @@ export type PanelState =
 
 export type HandoffField = 'draft' | 'context';
 
+export type Surface = { kind: 'side'; windowId: number } | { kind: 'overlay'; tabId: number };
+
 export interface Handoff {
-  windowId: number;
+  to: Surface;
   field: HandoffField;
   text: string;
   channel?: Channel;
@@ -154,7 +156,21 @@ export const STORAGE_KEYS = {
   styleSamples: 'styleSamples',
   handoff: 'handoff',
   history: 'history',
+  draft: 'draft',
+  overlayPosition: 'overlayPosition',
 } as const;
+
+export const overlayTokenKey = (tabId: number) => `overlayToken:${tabId}`;
+
+export type RuntimeMessage =
+  | { type: 'overlay-surface'; token: string }
+  | { type: 'overlay-offset'; offset: { right: number; top: number } };
+
+export interface Draft {
+  draft: string;
+  context: string;
+  writer: string;
+}
 
 export const STYLE_SAMPLES_MAX = 2000;
 export const HISTORY_MAX = 10;

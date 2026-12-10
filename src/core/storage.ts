@@ -8,11 +8,13 @@ import {
   STYLE_SAMPLES_MAX,
   TONES,
   type Channel,
+  type Draft,
   type Handoff,
   type HistoryEntry,
   type Mode,
   type ModelId,
   type Prefs,
+  type Surface,
   type Tone,
 } from './domain';
 import { RewriteResultSchema } from './response';
@@ -28,8 +30,18 @@ const PrefsSchema = z
   })
   .catch(DEFAULT_PREFS);
 
+const SurfaceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('side'), windowId: z.number() }),
+  z.object({ kind: z.literal('overlay'), tabId: z.number() }),
+]);
+
+export function parseSurface(raw: unknown): Surface | null {
+  const parsed = SurfaceSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 const HandoffSchema = z.object({
-  windowId: z.number(),
+  to: SurfaceSchema,
   field: z.enum(['draft', 'context']),
   text: z.string(),
   channel: z.enum(ids<Channel>(CHANNELS)).optional().catch(undefined),
@@ -64,6 +76,13 @@ export function parsePrefs(raw: unknown): Prefs {
 
 export function parseHandoff(raw: unknown): Handoff | null {
   const parsed = HandoffSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+const DraftSchema = z.object({ draft: z.string(), context: z.string(), writer: z.string() });
+
+export function parseDraft(raw: unknown): Draft | null {
+  const parsed = DraftSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 }
 

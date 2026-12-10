@@ -1,5 +1,35 @@
-import { STORAGE_KEYS, type Handoff, type HistoryEntry, type Prefs } from '../core/domain';
-import { parseApiKey, parseHandoff, parseHistory, parsePrefs, parseStyleSamples } from '../core/storage';
+import {
+  STORAGE_KEYS,
+  type Draft,
+  type Handoff,
+  type HistoryEntry,
+  type Prefs,
+  type RuntimeMessage,
+  type Surface,
+} from '../core/domain';
+import { isAddressedTo } from '../core/handoff';
+import {
+  parseApiKey,
+  parseDraft,
+  parseHandoff,
+  parseHistory,
+  parsePrefs,
+  parseStyleSamples,
+  parseSurface,
+} from '../core/storage';
+
+export async function identifySurface(): Promise<Surface | null> {
+  if (window.top === window) return { kind: 'side', windowId: (await chrome.windows.getCurrent()).id! };
+  const token = new URLSearchParams(location.hash.slice(1)).get('overlay');
+  if (!token) return null;
+  const message: RuntimeMessage = { type: 'overlay-surface', token };
+  const surface = parseSurface(await chrome.runtime.sendMessage(message));
+  return surface?.kind === 'overlay' ? surface : null;
+}
+
+export function controlOverlay(action: 'collapse' | 'close') {
+  window.parent.postMessage(`dadeum:${action}`, '*');
+}
 
 export async function loadPrefs(): Promise<Prefs> {
   const { [STORAGE_KEYS.prefs]: raw } = await chrome.storage.local.get(STORAGE_KEYS.prefs);
@@ -63,11 +93,30 @@ export function onHandoff(listener: (raw: unknown) => void): () => void {
   return () => chrome.storage.onChanged.removeListener(handle);
 }
 
-export async function takeHandoff(raw: unknown): Promise<Handoff | null> {
+export async function takeHandoff(raw: unknown, self: Surface): Promise<Handoff | null> {
   const handoff = parseHandoff(raw);
-  if (!handoff) return null;
-  const win = await chrome.windows.getCurrent();
-  if (handoff.windowId !== win.id) return null;
+  if (!handoff || !isAddressedTo(handoff, self)) return null;
   await chrome.storage.session.remove(STORAGE_KEYS.handoff);
   return handoff;
+}
+
+const WRITER = crypto.randomUUID();
+
+export async function loadDraft(): Promise<Draft | null> {
+  const { [STORAGE_KEYS.draft]: raw } = await chrome.storage.session.get(STORAGE_KEYS.draft);
+  return parseDraft(raw);
+}
+
+export function saveDraft(draft: string, context: string) {
+  const value: Draft = { draft, context, writer: WRITER };
+  chrome.storage.session.set({ [STORAGE_KEYS.draft]: value }).catch(console.error);
+}
+
+export function onDraftFromElsewhere(listener: (draft: Draft) => void): () => void {
+  const handle = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    const draft = area === 'session' ? parseDraft(changes[STORAGE_KEYS.draft]?.newValue) : null;
+    if (draft && draft.writer !== WRITER) listener(draft);
+  };
+  chrome.storage.onChanged.addListener(handle);
+  return () => chrome.storage.onChanged.removeListener(handle);
 }

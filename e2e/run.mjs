@@ -62,9 +62,9 @@ try {
     return { menus, openOnClick: behavior.openPanelOnActionClick, commands: commands.map((c) => c.name) };
   });
   assert.deepEqual(wiring.menus, ['dadeum-draft', 'dadeum-context']);
-  assert.equal(wiring.openOnClick, true);
+  assert.equal(wiring.openOnClick, false, 'the action shows the overlay; the side panel opens only as the fallback');
   assert.ok(wiring.commands.includes('open-panel'));
-  step('both context menu items exist, action click opens the panel, shortcut command registered');
+  step('both context menu items exist, action click reaches the overlay handler, shortcut command registered');
 
   const requests = [];
   let gate = null;
@@ -141,7 +141,7 @@ try {
   const windowId = await page.evaluate(async () => (await chrome.windows.getCurrent()).id);
   await worker.evaluate(
     (handoff) => chrome.storage.session.set({ handoff }),
-    { windowId, field: 'context', text: '팀장님: 내일 회의 시간 조정 가능할까요?' },
+    { to: { kind: 'side', windowId }, field: 'context', text: '팀장님: 내일 회의 시간 조정 가능할까요?' },
   );
   await page.waitForFunction(() => document.querySelector('#context').value.startsWith('팀장님'));
   const leftover = await worker.evaluate(() => chrome.storage.session.get('handoff'));
@@ -202,7 +202,7 @@ try {
   assert.equal(await page.getByRole('button', { name: '카카오톡' }).getAttribute('aria-pressed'), 'true');
   await worker.evaluate(
     (handoff) => chrome.storage.session.set({ handoff }),
-    { windowId, field: 'draft', text: '자료 오전 중에 보낼께요', channel: 'email' },
+    { to: { kind: 'side', windowId }, field: 'draft', text: '자료 오전 중에 보낼께요', channel: 'email' },
   );
   const autoNote = page.getByRole('status').filter({ hasText: '이메일 채널을 골랐어요' });
   await autoNote.waitFor();

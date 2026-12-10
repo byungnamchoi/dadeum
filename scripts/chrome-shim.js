@@ -12,7 +12,7 @@
     },
   });
   globalThis.chrome = {
-    storage: { local: area(localStorage), session: area(sessionStorage), onChanged: { addListener() {} } },
+    storage: { local: area(localStorage), session: area(sessionStorage), onChanged: { addListener() {}, removeListener() {} } },
     windows: { getCurrent: async () => ({ id: 1 }) },
   };
 })();

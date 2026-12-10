@@ -130,3 +130,26 @@
     @apply font-sans;
     }
 }
+html[data-surface='overlay'] {
+  --muted-foreground: oklch(0.45 0 0);
+}
+
+html[data-surface='overlay'] body {
+  background: color-mix(in oklab, var(--background) 86%, transparent);
+}
+
+html[data-surface='overlay']:is(:hover, :focus-within) body {
+  background: color-mix(in oklab, var(--background) 97%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-surface='overlay'] {
+    --muted-foreground: oklch(0.708 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-surface='overlay'] body {
+    transition: background-color 150ms ease-out;
+  }
+}
