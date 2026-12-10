@@ -149,7 +149,7 @@ function mount({ token, offset: saved }: OverlayInit) {
     return frame;
   }
 
-  function apply(event: OverlayEvent) {
+  function apply(event: OverlayEvent, refocus = true) {
     const was = view;
     view = nextView(view, event);
     host.dataset.state = view;
@@ -159,10 +159,24 @@ function mount({ token, offset: saved }: OverlayInit) {
     fab.classList.toggle('writes', !expanded);
     fab.setAttribute('aria-label', expanded ? '다듬 접기' : '다듬 열기');
     if (expanded && was !== 'expanded') ensureFrame().focus();
-    if (!expanded && was === 'expanded') fab.focus();
+    if (!expanded && was === 'expanded' && refocus) fab.focus();
   }
 
   window.addEventListener('resize', layout);
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (view === 'expanded' && event.button === 0 && !event.composedPath().includes(host)) apply('collapse', false);
+    },
+    true,
+  );
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (view === 'expanded' && event.key === 'Escape' && !event.isComposing) apply('collapse');
+    },
+    true,
+  );
   window.addEventListener('message', (event) => {
     if (frame && event.source === frame.contentWindow && event.data === 'dadeum:collapse') apply('collapse');
   });

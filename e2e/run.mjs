@@ -452,10 +452,21 @@ try {
   await clickAction(tabA);
   await waitState(tabA, 'expanded');
   await settled(frameA);
-  await tabA.mouse.click(300, 300);
-  assert.deepEqual(await overlayState(tabA), ['expanded'], 'clicking the page keeps the layer open');
   assert.deepEqual(await geometry(tabA), before, 'page width and scroll position unchanged with the layer open');
-  step('toolbar action toggles the layer; focus moves in and back; Esc collapses; page clicks do not; layout unchanged');
+  await tabA.mouse.click(300, 300);
+  await waitState(tabA, 'collapsed');
+  assert.notEqual(await tabA.evaluate(() => document.activeElement?.tagName), 'DADEUM-OVERLAY', 'an outside click leaves focus with the page');
+  await clickAction(tabA);
+  await waitState(tabA, 'expanded');
+  await settled(frameA);
+  await tabA.mouse.click(300, 300, { button: 'right' });
+  assert.deepEqual(await overlayState(tabA), ['expanded'], 'a right click on the page keeps the layer open for the context menu');
+  await tabA.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await waitState(tabA, 'collapsed');
+  await clickAction(tabA);
+  await waitState(tabA, 'expanded');
+  await settled(frameA);
+  step('toolbar action toggles the layer; focus moves in and back; Esc collapses from the layer and from the page; an outside click collapses; layout unchanged');
 
   const sent = requests.length;
   await frameA.getByLabel('내 초안').fill(DRAFT);
