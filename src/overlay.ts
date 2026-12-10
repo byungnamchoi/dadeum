@@ -22,10 +22,6 @@ const CSS = `
 .fab:hover, .fab:focus-visible, .fab[aria-expanded='true'], .fab.dragging { opacity: 1; }
 .fab:focus-visible { outline: 3px solid #1f6f5c; outline-offset: 3px; box-shadow: 0 0 0 2px #fff; }
 .fab.dragging { cursor: grabbing; }
-.fab.writes:hover .pill, .fab.writes:focus-visible .pill { width: 88px; }
-.fab.writes:hover .word, .fab.writes:focus-visible .word { visibility: visible; }
-.fab.writes.dragging .pill { width: 44px; }
-.fab.writes.dragging .word { visibility: hidden; }
 .layer {
   position: fixed; box-sizing: border-box; margin: 0; padding: 0; overflow: hidden; border-radius: 16px;
   background: transparent; -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
@@ -42,6 +38,7 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
   .fab.writes .word { visibility: visible; animation: ink 5s linear infinite; }
   .fab.writes .pen { animation: write 5s linear infinite; }
   .fab.writes:hover *, .fab.writes:focus-visible *, .fab.writes.dragging * { animation: none; }
+  .fab.writes:hover .word, .fab.writes:focus-visible .word, .fab.writes.dragging .word { visibility: hidden; }
   @keyframes open { 0%, 76%, 100% { width: 44px; } 4%, 70% { width: 88px; } }
   @keyframes ink {
     0%, 6% { clip-path: inset(0 100% 0 0); opacity: 1; }
