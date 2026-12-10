@@ -8,15 +8,24 @@ const CSS = `
 :host { all: initial; }
 .fab {
   position: fixed; box-sizing: border-box; width: 44px; height: 44px; margin: 0; padding: 0;
-  display: grid; place-items: center; border-radius: 50%; cursor: grab; touch-action: none;
-  border: 1px solid rgb(255 255 255 / 0.35); background: #1f6f5c; color: #fff;
+  border: 0; border-radius: 22px; background: none; color: #fff; cursor: grab; touch-action: none;
   font: 700 14px/1 system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.18), 0 6px 18px rgb(0 0 0 / 0.16);
   opacity: 0.6;
 }
+.pill {
+  position: absolute; top: 0; right: 0; box-sizing: border-box; width: 44px; height: 44px; overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.35); border-radius: 22px; background: #1f6f5c;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.18), 0 6px 18px rgb(0 0 0 / 0.16);
+}
+.word { position: absolute; top: 0; left: 14px; line-height: 42px; white-space: nowrap; visibility: hidden; }
+.pen { position: absolute; top: 11px; right: 11px; width: 20px; height: 20px; }
 .fab:hover, .fab:focus-visible, .fab[aria-expanded='true'], .fab.dragging { opacity: 1; }
 .fab:focus-visible { outline: 3px solid #1f6f5c; outline-offset: 3px; box-shadow: 0 0 0 2px #fff; }
 .fab.dragging { cursor: grabbing; }
+.fab.writes:hover .pill, .fab.writes:focus-visible .pill { width: 88px; }
+.fab.writes:hover .word, .fab.writes:focus-visible .word { visibility: visible; }
+.fab.writes.dragging .pill { width: 44px; }
+.fab.writes.dragging .word { visibility: hidden; }
 .layer {
   position: fixed; box-sizing: border-box; margin: 0; padding: 0; overflow: hidden; border-radius: 16px;
   background: transparent; -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
@@ -29,6 +38,21 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
 }
 @media (prefers-reduced-motion: no-preference) {
   .fab { transition: opacity 120ms ease-out; }
+  .pill { transition: width 160ms ease-out; }
+  .fab.writes:hover .word, .fab.writes:focus-visible .word { animation: ink 720ms linear both; }
+  .fab.writes:hover .pen, .fab.writes:focus-visible .pen { animation: write 720ms ease-in-out both; }
+  @keyframes ink { 0%, 25% { clip-path: inset(0 100% 0 0); } 82%, 100% { clip-path: inset(0 0 0 0); } }
+  @keyframes write {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(-44px, 4px); }
+    34% { transform: translate(-40px, -2px); }
+    43% { transform: translate(-36px, 4px); }
+    52% { transform: translate(-31px, -2px); }
+    61% { transform: translate(-27px, 4px); }
+    70% { transform: translate(-23px, -2px); }
+    82% { transform: translate(-18px, 4px); }
+    100% { transform: translate(0, 0); }
+  }
   .layer:not([hidden]) { animation: rise 140ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 }
@@ -36,6 +60,31 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
   .fab, .layer { display: none !important; }
 }
 `;
+
+const SVG = 'http://www.w3.org/2000/svg';
+const PEN = ['M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z', 'm15 5 4 4'];
+
+function penButton() {
+  const pill = document.createElement('span');
+  pill.className = 'pill';
+  pill.setAttribute('aria-hidden', 'true');
+  const word = document.createElement('span');
+  word.className = 'word';
+  word.textContent = '다듬';
+  const pen = document.createElementNS(SVG, 'svg');
+  pen.setAttribute('class', 'pen');
+  pen.setAttribute('viewBox', '0 0 24 24');
+  for (const [name, value] of Object.entries({ fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) {
+    pen.setAttribute(name, value);
+  }
+  for (const d of PEN) {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    pen.append(path);
+  }
+  pill.append(word, pen);
+  return pill;
+}
 
 function viewport() {
   return { width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight };
@@ -66,10 +115,11 @@ function mount({ token, offset: saved }: OverlayInit) {
   const fab = document.createElement('button');
   fab.type = 'button';
   fab.className = 'fab';
-  fab.textContent = '다듬';
+  fab.append(penButton());
   fab.title = '다듬 · 끌어서 옮길 수 있어요';
   fab.setAttribute('aria-controls', 'dadeum-layer');
   fab.setAttribute('aria-expanded', 'false');
+  fab.classList.add('writes');
   fab.setAttribute('aria-label', '다듬 열기');
 
   const layer = document.createElement('section');
@@ -102,6 +152,7 @@ function mount({ token, offset: saved }: OverlayInit) {
     const expanded = view === 'expanded';
     layer.hidden = !expanded;
     fab.setAttribute('aria-expanded', String(expanded));
+    fab.classList.toggle('writes', !expanded);
     fab.setAttribute('aria-label', expanded ? '다듬 접기' : '다듬 열기');
     if (expanded && was !== 'expanded') ensureFrame().focus();
     if (!expanded && was === 'expanded') fab.focus();
