@@ -579,6 +579,31 @@ try {
   assert.equal(await hits(tabB, home), false);
   step('dragging moves the button and saves its distance from the right and bottom; an old top-based position falls back to the corner');
 
+  await tabB.emulateMedia({ media: 'print' });
+  assert.equal(await hits(tabB, moved), false, 'hidden in print');
+  await tabB.emulateMedia({ media: 'screen' });
+  assert.equal(await hits(tabB, moved), true);
+  // Headless Chromium refuses element fullscreen ("not granted"), so stand in for it inside the
+  // content script's isolated world: report the page element as fullscreen and fire the event.
+  const tabCdp = await context.newCDPSession(tabB);
+  const worlds = [];
+  tabCdp.on('Runtime.executionContextCreated', ({ context: c }) => worlds.push(c));
+  await tabCdp.send('Runtime.enable');
+  const isolated = worlds.find((c) => c.auxData?.type === 'isolated' && c.name === '다듬');
+  assert.ok(isolated, `the extension's content script world among ${JSON.stringify(worlds.map((c) => [c.name, c.origin]))}`);
+  const fakeFullscreen = (element) =>
+    tabCdp.send('Runtime.evaluate', {
+      contextId: isolated.id,
+      expression: `Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => ${element} });
+        document.dispatchEvent(new Event('fullscreenchange'));`,
+    });
+  await fakeFullscreen('document.documentElement');
+  assert.equal(await hits(tabB, moved), false, 'hidden while the page is fullscreen');
+  await fakeFullscreen('null');
+  assert.equal(await hits(tabB, moved), true, 'back after leaving fullscreen');
+  await tabCdp.detach();
+  step('the button hides in print and while the page is fullscreen (fullscreen simulated in the content script world)');
+
   const restarted = context.waitForEvent('serviceworker');
   assert.equal((await browserCdp.send('Extensions.loadUnpacked', { path: extensionPath })).id, extensionId);
   worker = await restarted;

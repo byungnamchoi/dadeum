@@ -32,6 +32,9 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
   .layer:not([hidden]) { animation: rise 140ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 }
+@media print {
+  .fab, .layer { display: none !important; }
+}
 `;
 
 function viewport() {
@@ -107,6 +110,9 @@ function mount({ token, offset: saved }: OverlayInit) {
   window.addEventListener('resize', layout);
   window.addEventListener('message', (event) => {
     if (frame && event.source === frame.contentWindow && event.data === 'dadeum:collapse') apply('collapse');
+  });
+  document.addEventListener('fullscreenchange', () => {
+    host.style.setProperty('display', document.fullscreenElement ? 'none' : 'block', 'important');
   });
 
   let drag: { x: number; y: number; start: Offset; moved: boolean } | null = null;
