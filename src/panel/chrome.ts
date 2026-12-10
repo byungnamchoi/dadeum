@@ -27,8 +27,8 @@ export async function identifySurface(): Promise<Surface | null> {
   return surface?.kind === 'overlay' ? surface : null;
 }
 
-export function controlOverlay(action: 'collapse' | 'close') {
-  window.parent.postMessage(`dadeum:${action}`, '*');
+export function collapseOverlay() {
+  window.parent.postMessage('dadeum:collapse', '*');
 }
 
 export async function loadPrefs(): Promise<Prefs> {

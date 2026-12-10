@@ -1,15 +1,6 @@
-import {
-  buttonBox,
-  dragOffset,
-  layerBox,
-  nextView,
-  type Box,
-  type Offset,
-  type OverlayCommand,
-  type OverlayEvent,
-  type OverlayView,
-} from './core/overlay';
-import type { RuntimeMessage } from './core/domain';
+import type { OverlayInit, RuntimeMessage } from './core/domain';
+import { parseInit, parseTabMessage } from './core/messages';
+import { buttonBox, dragOffset, layerBox, nextView, type Box, type Offset, type OverlayEvent, type OverlayView } from './core/overlay';
 
 const DRAG_THRESHOLD = 4;
 
@@ -39,7 +30,7 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
 @media (prefers-reduced-motion: no-preference) {
   .fab { transition: opacity 120ms ease-out; }
   .layer:not([hidden]) { animation: rise 140ms ease-out; }
-  @keyframes rise { from { opacity: 0; transform: translateY(-6px); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 }
 `;
 
@@ -55,15 +46,15 @@ function send(message: RuntimeMessage) {
   chrome.runtime.sendMessage(message).catch(() => {});
 }
 
-function createOverlay() {
-  let view: OverlayView = 'closed';
-  let offset: Offset;
-  let token = '';
+function mount({ token, offset: saved }: OverlayInit) {
+  let view: OverlayView = 'collapsed';
+  let offset = saved;
   let frame: HTMLIFrameElement | null = null;
 
   const host = document.createElement('dadeum-overlay');
   host.style.cssText =
     'all: initial !important; position: fixed !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important; overflow: visible !important; z-index: 2147483647 !important; display: block !important;';
+  host.dataset.state = view;
   const root = host.attachShadow({ mode: 'closed' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(CSS);
@@ -75,6 +66,8 @@ function createOverlay() {
   fab.textContent = '다';
   fab.title = '다듬 · 끌어서 옮길 수 있어요';
   fab.setAttribute('aria-controls', 'dadeum-layer');
+  fab.setAttribute('aria-expanded', 'false');
+  fab.setAttribute('aria-label', '다듬 열기');
 
   const layer = document.createElement('section');
   layer.className = 'layer';
@@ -100,25 +93,10 @@ function createOverlay() {
   }
 
   function apply(event: OverlayEvent) {
-    const next = nextView(view, event);
     const was = view;
-    view = next;
-    host.dataset.state = next;
-    if (next === 'closed') {
-      host.remove();
-      frame = null;
-      layer.replaceChildren();
-      window.removeEventListener('resize', layout);
-      window.removeEventListener('message', onMessage);
-      return;
-    }
-    if (was === 'closed') {
-      document.documentElement.append(host);
-      window.addEventListener('resize', layout);
-      window.addEventListener('message', onMessage);
-    }
-    layout();
-    const expanded = next === 'expanded';
+    view = nextView(view, event);
+    host.dataset.state = view;
+    const expanded = view === 'expanded';
     layer.hidden = !expanded;
     fab.setAttribute('aria-expanded', String(expanded));
     fab.setAttribute('aria-label', expanded ? '다듬 접기' : '다듬 열기');
@@ -126,11 +104,10 @@ function createOverlay() {
     if (!expanded && was === 'expanded') fab.focus();
   }
 
-  function onMessage(event: MessageEvent) {
-    if (!frame || event.source !== frame.contentWindow) return;
-    if (event.data === 'dadeum:collapse') apply('collapse');
-    if (event.data === 'dadeum:close') apply('close');
-  }
+  window.addEventListener('resize', layout);
+  window.addEventListener('message', (event) => {
+    if (frame && event.source === frame.contentWindow && event.data === 'dadeum:collapse') apply('collapse');
+  });
 
   let drag: { x: number; y: number; start: Offset; moved: boolean } | null = null;
   let suppressClick = false;
@@ -161,19 +138,37 @@ function createOverlay() {
   fab.addEventListener('pointerup', endDrag);
   fab.addEventListener('pointercancel', endDrag);
   fab.addEventListener('click', () => {
-    if (suppressClick) suppressClick = false;
+    if (!chrome.runtime?.id) host.remove();
+    else if (suppressClick) suppressClick = false;
     else apply('toggle');
   });
   fab.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && view === 'expanded') apply('collapse');
   });
 
-  return (command: OverlayCommand, nextToken: string, savedOffset: Offset) => {
-    token = nextToken;
-    if (view === 'closed') offset = savedOffset;
-    apply(command);
-  };
+  for (const stale of document.querySelectorAll('dadeum-overlay')) stale.remove();
+  layout();
+  document.documentElement.append(host);
+  return apply;
 }
 
-const scope = globalThis as { dadeumOverlay?: ReturnType<typeof createOverlay> };
-scope.dadeumOverlay ??= createOverlay();
+function start() {
+  const init: RuntimeMessage = { type: 'overlay-init' };
+  const ready = chrome.runtime
+    .sendMessage(init)
+    .then(parseInit, () => null)
+    .then((parsed) => parsed && mount(parsed));
+  chrome.runtime.onMessage.addListener((raw, _sender, reply) => {
+    const message = parseTabMessage(raw);
+    if (!message) return false;
+    ready.then((apply) => apply?.(message.command)).catch(console.error);
+    reply(true);
+    return false;
+  });
+}
+
+const scope = globalThis as { dadeumOverlay?: true };
+if (!scope.dadeumOverlay) {
+  scope.dadeumOverlay = true;
+  start();
+}

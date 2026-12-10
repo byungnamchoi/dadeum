@@ -14,64 +14,63 @@ import {
 
 const DESKTOP = { width: 1280, height: 800 };
 const NARROW = { width: 700, height: 800 };
+const SHORT = { width: 700, height: 360 };
 
 describe('nextView', () => {
   it.each<[OverlayView, OverlayEvent, OverlayView]>([
-    ['closed', 'toggle', 'expanded'],
-    ['expanded', 'toggle', 'collapsed'],
     ['collapsed', 'toggle', 'expanded'],
-    ['expanded', 'expand', 'expanded'],
+    ['expanded', 'toggle', 'collapsed'],
     ['collapsed', 'expand', 'expanded'],
-    ['closed', 'expand', 'expanded'],
+    ['expanded', 'expand', 'expanded'],
     ['expanded', 'collapse', 'collapsed'],
-    ['closed', 'collapse', 'closed'],
-    ['expanded', 'close', 'closed'],
-    ['collapsed', 'close', 'closed'],
+    ['collapsed', 'collapse', 'collapsed'],
   ])('%s + %s → %s', (view, event, next) => {
     expect(nextView(view, event)).toBe(next);
   });
 });
 
 describe('overlay geometry', () => {
-  it('places the button near the top-right by default', () => {
+  it('places the button at the bottom-right by default', () => {
     const box = buttonBox(DEFAULT_OFFSET, DESKTOP);
     expect(box.left + box.width).toBe(DESKTOP.width - DEFAULT_OFFSET.right);
-    expect(box.top).toBe(DEFAULT_OFFSET.top);
+    expect(box.top + box.height).toBe(DESKTOP.height - DEFAULT_OFFSET.bottom);
   });
 
   it('keeps the button fully inside the viewport', () => {
-    expect(clampOffset({ right: -50, top: -10 }, DESKTOP)).toEqual({ right: 12, top: 12 });
-    expect(clampOffset({ right: 5000, top: 5000 }, DESKTOP)).toEqual({
+    expect(clampOffset({ right: -50, bottom: -10 }, DESKTOP)).toEqual({ right: 12, bottom: 12 });
+    expect(clampOffset({ right: 5000, bottom: 5000 }, DESKTOP)).toEqual({
       right: DESKTOP.width - BUTTON_SIZE - 12,
-      top: DESKTOP.height - BUTTON_SIZE - 12,
+      bottom: DESKTOP.height - BUTTON_SIZE - 12,
     });
   });
 
   it('moves the button with the pointer and stops at the edges', () => {
-    expect(dragOffset({ right: 100, top: 100 }, -30, 40, DESKTOP)).toEqual({ right: 130, top: 140 });
-    expect(dragOffset({ right: 100, top: 100 }, 500, -500, DESKTOP)).toEqual({ right: 12, top: 12 });
+    expect(dragOffset({ right: 100, bottom: 100 }, -30, -40, DESKTOP)).toEqual({ right: 130, bottom: 140 });
+    expect(dragOffset({ right: 100, bottom: 100 }, 500, 500, DESKTOP)).toEqual({ right: 12, bottom: 12 });
   });
 
-  it('anchors the layer under the button, right-aligned, within 80% of the height', () => {
-    const button = buttonBox(DEFAULT_OFFSET, DESKTOP);
-    const layer = layerBox(DEFAULT_OFFSET, DESKTOP);
-    expect(layer.width).toBe(LAYER_WIDTH);
-    expect(layer.left + layer.width).toBe(button.left + button.width);
-    expect(layer.top).toBeGreaterThan(button.top + button.height);
-    expect(layer.height).toBeLessThanOrEqual(DESKTOP.height * 0.8);
-    expect(layer.top + layer.height).toBeLessThanOrEqual(DESKTOP.height);
+  it('opens the layer above the button, right-aligned, within 80% of the height', () => {
+    for (const viewport of [DESKTOP, NARROW, SHORT]) {
+      const button = buttonBox(DEFAULT_OFFSET, viewport);
+      const layer = layerBox(DEFAULT_OFFSET, viewport);
+      expect(layer.width).toBe(LAYER_WIDTH);
+      expect(layer.left + layer.width).toBe(button.left + button.width);
+      expect(layer.top + layer.height).toBe(button.top - 8);
+      expect(layer.top).toBeGreaterThanOrEqual(12);
+      expect(layer.height).toBeLessThanOrEqual(viewport.height * 0.8);
+    }
   });
 
-  it('opens upward when the button sits low', () => {
-    const offset = { right: 20, top: 700 };
+  it('opens downward when the button is dragged to the top', () => {
+    const offset = { right: 20, bottom: 700 };
     const layer = layerBox(offset, DESKTOP);
-    expect(layer.top + layer.height).toBeLessThan(buttonBox(offset, DESKTOP).top);
-    expect(layer.top).toBeGreaterThanOrEqual(12);
+    expect(layer.top).toBeGreaterThan(buttonBox(offset, DESKTOP).top + BUTTON_SIZE);
+    expect(layer.top + layer.height).toBeLessThanOrEqual(DESKTOP.height - 12);
   });
 
   it('stays inside narrow and tiny viewports', () => {
-    for (const viewport of [NARROW, { width: 320, height: 480 }]) {
-      for (const offset of [DEFAULT_OFFSET, { right: viewport.width, top: 0 }]) {
+    for (const viewport of [NARROW, SHORT, { width: 320, height: 480 }]) {
+      for (const offset of [DEFAULT_OFFSET, { right: viewport.width, bottom: viewport.height }]) {
         const layer = layerBox(offset, viewport);
         expect(layer.left).toBeGreaterThanOrEqual(12);
         expect(layer.left + layer.width).toBeLessThanOrEqual(viewport.width - 12);

@@ -67,7 +67,7 @@ const context = await chromium.launchPersistentContext(userDataDir, {
 });
 
 try {
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  let worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   const extensionId = new URL(worker.url()).host;
   step(`extension loaded, service worker running (id ${extensionId})`);
 
@@ -363,6 +363,7 @@ try {
 
   const browserCdp = await context.browser().newBrowserCDPSession();
   async function clickAction(tab) {
+    await tab.bringToFront();
     const { targetInfos } = await browserCdp.send('Target.getTargets', { filter: [{}] });
     const target = targetInfos.find((t) => t.type === 'tab' && t.url === tab.url());
     assert.ok(target, `a tab target for ${tab.url()}`);
@@ -371,6 +372,7 @@ try {
   const overlayState = (tab) => tab.evaluate(() => [...document.querySelectorAll('dadeum-overlay')].map((el) => el.dataset.state));
   const waitState = (tab, state) =>
     tab.waitForFunction((want) => document.querySelector('dadeum-overlay')?.dataset.state === want, state);
+  const isPanelFrame = (frame) => frame.url().startsWith(`${origin}/panel/panel.html#overlay=`);
   const settled = async (frame) => {
     const box = async () => JSON.stringify(await (await frame.frameElement()).boundingBox());
     let last = null;
@@ -381,7 +383,7 @@ try {
   };
   const panelFrame = async (tab) => {
     let frame;
-    await until(() => (frame = tab.frames().find((f) => f.url().startsWith(`${origin}/panel/panel.html#overlay=`))), 'the overlay panel frame');
+    await until(() => (frame = tab.frames().find(isPanelFrame)), 'the overlay panel frame');
     await frame.getByLabel('내 초안').waitFor();
     await settled(frame);
     return frame;
@@ -397,16 +399,44 @@ try {
     tab.on('console', (msg) => msg.type() === 'error' && consoleErrors.push(`${tab.url()}: ${msg.text()}`));
     tab.on('pageerror', (err) => consoleErrors.push(`${tab.url()}: ${err}`));
   };
+  // Centre of the round button, `right`/`bottom` px in from the viewport corner (default 20/20, 44px wide).
+  const buttonPoint = (tab, right = 20, bottom = 20) =>
+    tab.evaluate(([r, b]) => ({ x: document.documentElement.clientWidth - r - 22, y: innerHeight - b - 22 }), [right, bottom]);
+  const hits = (tab, { x, y }) => tab.evaluate(([px, py]) => document.elementFromPoint(px, py)?.tagName === 'DADEUM-OVERLAY', [x, y]);
 
   await worker.evaluate((apiKey) => chrome.storage.local.set({ apiKey }), API_KEY);
   const tabA = await context.newPage();
   watchErrors(tabA);
   await tabA.goto(`${site}/article?tab=a`);
+  await waitState(tabA, 'collapsed');
+  const button = await buttonPoint(tabA);
+  assert.deepEqual(await overlayState(tabA), ['collapsed']);
+  assert.equal(await hits(tabA, button), true, 'the round button sits at the bottom-right');
+  assert.equal(tabA.frames().some(isPanelFrame), false, 'no panel frame before the first expand');
+  step('a plain page load shows the round button at the bottom-right, collapsed, with no click and no panel frame yet');
+
+  await tabA.mouse.click(button.x, button.y);
+  await waitState(tabA, 'expanded');
+  const frameA = await panelFrame(tabA);
+  const layerA = await (await frameA.frameElement()).boundingBox();
+  assert.equal(Math.round(layerA.x + layerA.width), Math.round(button.x + 22), 'the layer lines up with the button on the right');
+  assert.equal(Math.round(layerA.y + layerA.height), Math.round(button.y - 22 - 8), 'the layer ends just above the button');
+  assert.ok(layerA.y >= 12 && layerA.height > 400);
+  step('clicking the button expands the layer above it');
+
+  await frameA.getByRole('button', { name: '다듬 닫기' }).click();
+  await waitState(tabA, 'collapsed');
+  assert.deepEqual(await overlayState(tabA), ['collapsed']);
+  assert.equal(await hits(tabA, button), true, 'the button stays');
+  assert.equal(await hits(tabA, { x: layerA.x + 100, y: layerA.y + 100 }), false, 'the layer is gone');
+  assert.ok(!frameA.isDetached(), 'closing keeps the panel frame mounted for the next open');
+  assert.equal(await frameA.evaluate(() => document.querySelectorAll('[aria-label="다듬 접기"]').length), 0, 'one close control');
+  step('closing the layer leaves only the button');
+
   await tabA.evaluate(() => window.scrollTo(0, 300));
   const before = await geometry(tabA);
   await clickAction(tabA);
   await waitState(tabA, 'expanded');
-  const frameA = await panelFrame(tabA);
   await clickAction(tabA);
   await waitState(tabA, 'collapsed');
   assert.deepEqual(await overlayState(tabA), ['collapsed'], 'one overlay host after two invocations, toggled to collapsed');
@@ -422,10 +452,10 @@ try {
   await clickAction(tabA);
   await waitState(tabA, 'expanded');
   await settled(frameA);
-  await tabA.mouse.click(300, 600);
+  await tabA.mouse.click(300, 300);
   assert.deepEqual(await overlayState(tabA), ['expanded'], 'clicking the page keeps the layer open');
   assert.deepEqual(await geometry(tabA), before, 'page width and scroll position unchanged with the layer open');
-  step('toolbar action injects the overlay once and toggles it; focus moves in and back; Esc collapses; page clicks do not; layout unchanged');
+  step('toolbar action toggles the layer; focus moves in and back; Esc collapses; page clicks do not; layout unchanged');
 
   const sent = requests.length;
   await frameA.getByLabel('내 초안').fill(DRAFT);
@@ -439,15 +469,17 @@ try {
   assert.equal(await tabA.evaluate(() => navigator.clipboard.readText()), RESULT.text);
   step('the layer frame is the extension panel; 다듬기 → result → 복사 works inside it and fills the clipboard');
 
-  await frameA.getByRole('button', { name: '다듬 닫기' }).click();
-  await tabA.waitForFunction(() => !document.querySelector('dadeum-overlay'));
+  await tabA.reload();
+  await waitState(tabA, 'collapsed');
+  assert.equal(tabA.frames().some(isPanelFrame), false, 'a reload starts collapsed with no panel frame');
   await clickAction(tabA);
   await waitState(tabA, 'expanded');
   const reopenedA = await panelFrame(tabA);
-  assert.equal(await reopenedA.getByLabel('내 초안').inputValue(), DRAFT, 'draft back after closing and reopening');
+  assert.equal(await reopenedA.getByLabel('내 초안').inputValue(), DRAFT, 'draft back after reloading the page');
   const tabB = await context.newPage();
   watchErrors(tabB);
   await tabB.goto(`${site}/article?tab=b`);
+  await waitState(tabB, 'collapsed');
   await clickAction(tabB);
   const frameB = await panelFrame(tabB);
   assert.equal(await frameB.getByLabel('내 초안').inputValue(), DRAFT, 'draft follows to another tab');
@@ -459,7 +491,7 @@ try {
   }));
   assert.equal(draftStore.session.draft, '다른 탭에서 고친 초안');
   assert.ok(!('draft' in draftStore.local), 'the draft never reaches chrome.storage.local');
-  step('draft survives close and reopen, follows to another tab, stays in sync, and lives only in storage.session');
+  step('draft survives a page reload, follows to another tab, stays in sync, and lives only in storage.session');
 
   const tabIdOf = (frame) => frame.evaluate(() => chrome.tabs.getCurrent().then((tab) => tab.id));
   const [idA, idB] = [await tabIdOf(reopenedA), await tabIdOf(frameB)];
@@ -486,6 +518,7 @@ try {
   const strict = await context.newPage();
   watchErrors(strict);
   await strict.goto(`${site}/strict`);
+  await waitState(strict, 'collapsed');
   await clickAction(strict);
   await waitState(strict, 'expanded');
   const strictFrame = await panelFrame(strict);
@@ -493,7 +526,7 @@ try {
   const strictBox = await (await strictFrame.frameElement()).boundingBox();
   assert.equal(strictBox.width, 380, 'the layer keeps its styles under the strict CSP');
   assert.ok(strictBox.height > 400);
-  step("a page with CSP default-src 'none'; frame-src 'none' still shows a working overlay");
+  step("a page with CSP default-src 'none'; frame-src 'none' still shows the button and a working overlay");
 
   const overlayUrl = reopenedA.url();
   const hostile = await context.newPage();
@@ -524,6 +557,45 @@ try {
   await probe.close();
   await hostile.close();
   step("framing the panel is refused by the browser; a panel framed without its tab's token renders nothing");
+
+  await worker.evaluate(() => chrome.storage.local.set({ overlayPosition: { right: 20, top: 5000 } }));
+  await tabB.reload();
+  await waitState(tabB, 'collapsed');
+  const home = await buttonPoint(tabB);
+  assert.equal(await hits(tabB, home), true, 'a position saved from the top by 0.2 falls back to the bottom-right');
+  await tabB.mouse.move(home.x, home.y);
+  await tabB.mouse.down();
+  await tabB.mouse.move(home.x - 100, home.y - 60, { steps: 5 });
+  await tabB.mouse.up();
+  const savedPosition = () => worker.evaluate(() => chrome.storage.local.get('overlayPosition').then((r) => r.overlayPosition));
+  let saved;
+  for (let tries = 0; tries < 40 && (saved = await savedPosition())?.right !== 120; tries++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(saved, { right: 120, bottom: 80 }, 'the position is saved from the right and bottom edges');
+  assert.deepEqual(await overlayState(tabB), ['collapsed'], 'dragging does not toggle the layer');
+  await tabB.reload();
+  await waitState(tabB, 'collapsed');
+  const moved = await buttonPoint(tabB, 120, 80);
+  assert.equal(await hits(tabB, moved), true, 'the button comes back where it was dragged');
+  assert.equal(await hits(tabB, home), false);
+  step('dragging moves the button and saves its distance from the right and bottom; an old top-based position falls back to the corner');
+
+  const restarted = context.waitForEvent('serviceworker');
+  assert.equal((await browserCdp.send('Extensions.loadUnpacked', { path: extensionPath })).id, extensionId);
+  worker = await restarted;
+  await worker.evaluate(async () => {
+    while (!(await chrome.contextMenus.update('dadeum-draft', {}).then(() => true, () => false))) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  });
+  assert.deepEqual(await overlayState(tabB), ['collapsed'], "the old content script's button is still on the page");
+  await clickAction(tabB);
+  await tabB.waitForFunction(() => document.querySelector('dadeum-overlay')?.dataset.state === 'expanded');
+  const injected = await panelFrame(tabB);
+  assert.equal(await injected.getByRole('button', { name: '다듬기' }).isVisible(), true);
+  assert.deepEqual(await overlayState(tabB), ['expanded'], 'one button: the injected one replaces the stale one');
+  await clickAction(tabB);
+  await waitState(tabB, 'collapsed');
+  step('after an extension reload, a tab without a live content script still works through the toolbar action, with one button');
 
   const internal = await context.newPage();
   await internal.goto('chrome://version');

@@ -8,7 +8,6 @@ import {
   CopyIcon,
   DiffIcon,
   KeyRoundIcon,
-  MinusIcon,
   SettingsIcon,
   SparklesIcon,
   Trash2Icon,
@@ -56,7 +55,7 @@ import { addHistory, historyEntry, removeHistory } from '../core/history';
 import { errorState, NO_KEY } from '../core/response';
 import { requestRewrite } from './api';
 import {
-  controlOverlay,
+  collapseOverlay,
   deleteApiKey,
   identifySurface,
   loadApiKey,
@@ -271,7 +270,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
     if (!embedded) return;
     document.documentElement.dataset.surface = 'overlay';
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) controlOverlay('collapse');
+      if (event.key === 'Escape' && !event.defaultPrevented) collapseOverlay();
     };
     const onFocus = () => {
       if (document.activeElement === document.body) (initialKey ? draftRef : keyRef).current?.focus();
@@ -358,14 +357,9 @@ function Panel({ loaded }: { loaded: Loaded }) {
               설정
             </CollapsibleTrigger>
             {embedded && (
-              <>
-                <Button variant="ghost" size="icon-sm" aria-label="다듬 접기" title="접기 (Esc)" onClick={() => controlOverlay('collapse')}>
-                  <MinusIcon />
-                </Button>
-                <Button variant="ghost" size="icon-sm" aria-label="다듬 닫기" title="이 탭에서 닫기" onClick={() => controlOverlay('close')}>
-                  <XIcon />
-                </Button>
-              </>
+              <Button variant="ghost" size="icon-sm" aria-label="다듬 닫기" title="닫기 (Esc)" onClick={collapseOverlay}>
+                <XIcon />
+              </Button>
             )}
           </div>
         </header>

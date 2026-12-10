@@ -1,9 +1,7 @@
-import { overlayTokenKey, STORAGE_KEYS, type Surface } from './core/domain';
+import { overlayTokenKey, STORAGE_KEYS, type OverlayInit, type Surface, type TabMessage } from './core/domain';
 import { handoffFromClick, MENU_ITEMS, surfaceForTab } from './core/handoff';
 import type { Offset, OverlayCommand } from './core/overlay';
 import { parseMessage, parseOffset, parseToken } from './core/messages';
-
-type OverlayEntry = (command: OverlayCommand, token: string, offset: Offset) => void;
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(console.error);
 chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(console.error);
@@ -17,18 +15,18 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 function show(to: Surface, command: OverlayCommand) {
   if (to.kind === 'side') chrome.sidePanel.open({ windowId: to.windowId }).catch(console.error);
-  else injectOverlay(to.tabId, command).catch(console.error);
+  else commandOverlay(to.tabId, command).catch(console.error);
 }
 
-async function injectOverlay(tabId: number, command: OverlayCommand) {
-  const [token, offset] = await Promise.all([overlayToken(tabId), loadOffset()]);
+async function commandOverlay(tabId: number, command: OverlayCommand) {
   await chrome.scripting.executeScript({ target: { tabId }, files: ['overlay.js'] });
-  await chrome.scripting.executeScript({
-    target: { tabId },
-    func: (command: OverlayCommand, token: string, offset: Offset) =>
-      (globalThis as { dadeumOverlay?: OverlayEntry }).dadeumOverlay?.(command, token, offset),
-    args: [command, token, offset],
-  });
+  const message: TabMessage = { type: 'overlay-command', command };
+  await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+}
+
+async function overlayInit(tabId: number): Promise<OverlayInit> {
+  const [token, offset] = await Promise.all([overlayToken(tabId), loadOffset()]);
+  return { token, offset };
 }
 
 async function overlayToken(tabId: number): Promise<string> {
@@ -71,12 +69,16 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 chrome.runtime.onMessage.addListener((raw, sender, reply) => {
   const message = parseMessage(raw);
-  if (message?.type === 'overlay-surface') {
-    embeddedSurface(message.token, sender).then(reply, (err: unknown) => {
+  const answer = (pending: Promise<unknown>) => {
+    pending.then(reply, (err: unknown) => {
       console.error(err);
       reply(null);
     });
     return true;
+  };
+  if (message?.type === 'overlay-surface') return answer(embeddedSurface(message.token, sender));
+  if (message?.type === 'overlay-init' && sender.tab?.id !== undefined && sender.frameId === 0) {
+    return answer(overlayInit(sender.tab.id));
   }
   if (message?.type === 'overlay-offset' && sender.tab) {
     chrome.storage.local.set({ [STORAGE_KEYS.overlayPosition]: message.offset }).catch(console.error);

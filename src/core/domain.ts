@@ -1,3 +1,5 @@
+import type { Offset, OverlayCommand } from './overlay';
+
 export type Channel = 'email' | 'slack' | 'kakao';
 export type Tone = 'polite' | 'neutral' | 'friendly';
 export type Mode = 'rewrite' | 'proofread';
@@ -164,7 +166,18 @@ export const overlayTokenKey = (tabId: number) => `overlayToken:${tabId}`;
 
 export type RuntimeMessage =
   | { type: 'overlay-surface'; token: string }
-  | { type: 'overlay-offset'; offset: { right: number; top: number } };
+  | { type: 'overlay-init' }
+  | { type: 'overlay-offset'; offset: Offset };
+
+export interface OverlayInit {
+  token: string;
+  offset: Offset;
+}
+
+export interface TabMessage {
+  type: 'overlay-command';
+  command: OverlayCommand;
+}
 
 export interface Draft {
   draft: string;
