@@ -150,9 +150,9 @@ function createOverlay() {
     offset = dragOffset(drag.start, dx, dy, viewport());
     layout();
   });
-  const endDrag = () => {
+  const endDrag = (event: PointerEvent) => {
     if (drag?.moved) {
-      suppressClick = true;
+      suppressClick = event.type === 'pointerup';
       send({ type: 'overlay-offset', offset });
     }
     drag = null;

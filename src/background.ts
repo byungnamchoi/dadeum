@@ -6,6 +6,7 @@ import { parseMessage, parseOffset, parseToken } from './core/messages';
 type OverlayEntry = (command: OverlayCommand, token: string, offset: Offset) => void;
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(console.error);
+chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(console.error);
 
 chrome.runtime.onInstalled.addListener(async () => {
   await chrome.contextMenus.removeAll();
