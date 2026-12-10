@@ -10,7 +10,7 @@ const CSS = `
   position: fixed; box-sizing: border-box; width: 44px; height: 44px; margin: 0; padding: 0;
   display: grid; place-items: center; border-radius: 50%; cursor: grab; touch-action: none;
   border: 1px solid rgb(255 255 255 / 0.35); background: #1f6f5c; color: #fff;
-  font: 700 19px/1 system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  font: 700 14px/1 system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.18), 0 6px 18px rgb(0 0 0 / 0.16);
   opacity: 0.6;
 }
@@ -66,7 +66,7 @@ function mount({ token, offset: saved }: OverlayInit) {
   const fab = document.createElement('button');
   fab.type = 'button';
   fab.className = 'fab';
-  fab.textContent = '다';
+  fab.textContent = '다듬';
   fab.title = '다듬 · 끌어서 옮길 수 있어요';
   fab.setAttribute('aria-controls', 'dadeum-layer');
   fab.setAttribute('aria-expanded', 'false');
