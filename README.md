@@ -1,6 +1,8 @@
 # 다듬
 
-보낼 메시지 초안을 크롬 사이드 패널에 넣으면 채널(이메일, 슬랙, 카카오톡)과 말투에 맞게 다듬고 맞춤법을 바로잡아 줍니다. 결과는 버튼 하나로 복사합니다.
+웹 페이지 위에 뜨는 다듬 창에 보낼 메시지 초안을 넣으면 채널(이메일, 슬랙, 카카오톡)과 말투에 맞게 다듬고 맞춤법을 바로잡아 줍니다. 결과는 버튼 하나로 복사합니다.
+
+설치하지 않고 화면만 보려면 [웹 미리보기](https://byungnamchoi.github.io/dadeum/)를 엽니다.
 
 ## 설치
 
@@ -95,6 +97,7 @@ claude.ai 구독(Pro, Max)과 Claude Console은 별개입니다. 구독이 있�
 - `npm test`: 프롬프트와 요청 생성, 응답 해석, 오류 분류, 저장값 검증, 바뀐 부분 계산, 페이지 주소별 채널, 최근 결과 목록, 넘긴 글의 받는 곳, 떠 있는 창의 상태와 위치 단위 테스트
 - `npm run e2e`: 빌드한 확장을 Playwright Chromium에 올리고 API 응답을 가짜로 돌려주는 종단 테스트 (실제 API는 부르지 않습니다). 떠 있는 창은 테스트 안에서 띄운 로컬 페이지에서 확인하고, 툴바 아이콘 클릭은 CDP `Extensions.triggerAction`으로, 확장 재설치는 `Extensions.loadUnpacked`로 냅니다. 헤드리스 Chromium은 요소 전체 화면을 허락하지 않아서 전체 화면 숨김은 콘텐츠 스크립트 쪽에서 흉내 내어 확인합니다
 - `npm run screenshots`: 위 **한눈에 보기**의 스크린샷(`docs/screenshots/`)을 다시 만듭니다. API 응답은 스크립트에 옮겨 둔 예시로 대신합니다
+- `npm run deploy:pages`: 웹 미리보기를 빌드해 이 저장소의 `gh-pages` 브랜치로 올립니다. GitHub Pages가 이 브랜치를 보여 줍니다
 - `npm run icons`: `icons/`의 PNG 아이콘을 다시 만듭니다
 - `npm run typecheck`: 타입 검사
 

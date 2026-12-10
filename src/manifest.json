@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "다듬",
   "version": "0.3.0",
-  "description": "보낼 메시지 초안을 채널과 말투에 맞게 다듬고 맞춤법을 바로잡아 주는 사이드 패널",
+  "description": "보낼 메시지 초안을 채널과 말투에 맞게 다듬고 맞춤법을 바로잡아 주는 확장 프로그램",
   "minimum_chrome_version": "123",
   "permissions": ["sidePanel", "contextMenus", "storage", "activeTab", "scripting"],
   "host_permissions": ["https://api.anthropic.com/*"],
