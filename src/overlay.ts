@@ -13,11 +13,11 @@ const CSS = `
   opacity: 0.6;
 }
 .pill {
-  position: absolute; top: 0; right: 0; box-sizing: border-box; width: 44px; height: 44px; overflow: hidden;
+  position: absolute; top: 0; right: 0; box-sizing: border-box; width: 44px; height: 44px; overflow: hidden; pointer-events: none;
   border: 1px solid rgb(255 255 255 / 0.35); border-radius: 22px; background: #1f6f5c;
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.18), 0 6px 18px rgb(0 0 0 / 0.16);
 }
-.word { position: absolute; top: 0; left: 14px; line-height: 42px; white-space: nowrap; visibility: hidden; }
+.word { position: absolute; top: 0; left: 14px; width: 28px; line-height: 42px; white-space: nowrap; visibility: hidden; }
 .pen { position: absolute; top: 11px; right: 11px; width: 20px; height: 20px; }
 .fab:hover, .fab:focus-visible, .fab[aria-expanded='true'], .fab.dragging { opacity: 1; }
 .fab:focus-visible { outline: 3px solid #1f6f5c; outline-offset: 3px; box-shadow: 0 0 0 2px #fff; }
@@ -39,21 +39,23 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
   .fab.writes .pen { animation: write 5s linear infinite; }
   .fab.writes:hover *, .fab.writes:focus-visible *, .fab.writes.dragging * { animation: none; }
   .fab.writes:hover .word, .fab.writes:focus-visible .word, .fab.writes.dragging .word { visibility: hidden; }
-  @keyframes open { 0%, 76%, 100% { width: 44px; } 4%, 70% { width: 88px; } }
+  @keyframes open { 0%, 78%, 100% { width: 44px; } 4%, 72% { width: 88px; } }
   @keyframes ink {
     0%, 6% { clip-path: inset(0 100% 0 0); opacity: 1; }
-    20%, 66% { clip-path: inset(0 0 0 0); opacity: 1; }
-    70%, 100% { clip-path: inset(0 0 0 0); opacity: 0; }
+    30%, 68% { clip-path: inset(0 0 0 0); opacity: 1; }
+    72%, 100% { clip-path: inset(0 0 0 0); opacity: 0; }
   }
   @keyframes write {
-    0%, 24%, 100% { transform: translate(0, 0); }
-    6% { transform: translate(-44px, 4px); }
-    8.5% { transform: translate(-40px, -2px); }
-    11% { transform: translate(-36px, 4px); }
-    13.5% { transform: translate(-31px, -2px); }
-    16% { transform: translate(-27px, 4px); }
-    18% { transform: translate(-23px, -2px); }
-    20% { transform: translate(-18px, 4px); }
+    0%, 2%, 36%, 100% { transform: translate(0, 0); }
+    6% { transform: translate(-42.7px, -9px); }
+    9% { transform: translate(-39.2px, -2px); }
+    12% { transform: translate(-35.7px, -9px); }
+    15% { transform: translate(-32.2px, -2px); }
+    18% { transform: translate(-28.7px, -9px); }
+    21% { transform: translate(-25.2px, -2px); }
+    24% { transform: translate(-21.7px, -9px); }
+    27% { transform: translate(-18.2px, -2px); }
+    30% { transform: translate(-14.7px, -9px); }
   }
   .layer:not([hidden]) { animation: rise 140ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
