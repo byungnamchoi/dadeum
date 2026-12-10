@@ -342,9 +342,15 @@ function Panel({ loaded }: { loaded: Loaded }) {
       <Collapsible
         open={settingsOpen}
         onOpenChange={(open) => (open ? openSettings() : setSettingsOpen(false))}
-        className="flex flex-col gap-3"
+        className={embedded ? 'contents' : 'flex flex-col gap-3'}
       >
-        <header className="flex items-center justify-between">
+        <header
+          className={
+            embedded
+              ? 'sticky top-0 z-10 -mx-4 -mt-3 -mb-1 flex items-center justify-between bg-background/90 px-4 pt-3 pb-2 backdrop-blur-md'
+              : 'flex items-center justify-between'
+          }
+        >
           <h1 className="font-heading text-lg font-semibold tracking-tight">다듬</h1>
           <div className="flex items-center gap-1">
             <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>

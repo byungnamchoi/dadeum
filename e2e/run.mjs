@@ -42,8 +42,9 @@ const ARTICLE = await readFile(new URL('./fixtures/article.html', import.meta.ur
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/strict') {
-    const csp = "default-src 'none'; frame-src 'none'; style-src 'unsafe-inline'";
-    return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }).end(ARTICLE);
+    const csp = "default-src 'none'; frame-src 'none'";
+    const unstyled = ARTICLE.toString().replace(/<style>[\s\S]*?<\/style>/, '');
+    return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp }).end(unstyled);
   }
   if (url.pathname === '/frame') {
     const src = url.searchParams.get('src') ?? '';
@@ -413,8 +414,18 @@ try {
   await clickAction(tabA);
   await waitState(tabA, 'expanded');
   await settled(frameA);
+  assert.equal(await frameA.evaluate(() => document.activeElement?.id), 'draft', 'focus moves into the layer on expand');
+  await frameA.locator('#draft').press('Escape');
+  await waitState(tabA, 'collapsed');
+  assert.equal(await frameA.evaluate(() => document.hasFocus()), false, 'Esc takes focus out of the layer');
+  assert.equal(await tabA.evaluate(() => document.activeElement?.tagName), 'DADEUM-OVERLAY', 'focus returns to the overlay button');
+  await clickAction(tabA);
+  await waitState(tabA, 'expanded');
+  await settled(frameA);
+  await tabA.mouse.click(300, 600);
+  assert.deepEqual(await overlayState(tabA), ['expanded'], 'clicking the page keeps the layer open');
   assert.deepEqual(await geometry(tabA), before, 'page width and scroll position unchanged with the layer open');
-  step('toolbar action injects the overlay once; the second click collapses it; page layout and scroll unchanged');
+  step('toolbar action injects the overlay once and toggles it; focus moves in and back; Esc collapses; page clicks do not; layout unchanged');
 
   const sent = requests.length;
   await frameA.getByLabel('내 초안').fill(DRAFT);
@@ -479,6 +490,9 @@ try {
   await waitState(strict, 'expanded');
   const strictFrame = await panelFrame(strict);
   assert.equal(await strictFrame.getByRole('button', { name: '다듬기' }).isVisible(), true);
+  const strictBox = await (await strictFrame.frameElement()).boundingBox();
+  assert.equal(strictBox.width, 380, 'the layer keeps its styles under the strict CSP');
+  assert.ok(strictBox.height > 400);
   step("a page with CSP default-src 'none'; frame-src 'none' still shows a working overlay");
 
   const overlayUrl = reopenedA.url();
