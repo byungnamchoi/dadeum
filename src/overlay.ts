@@ -38,20 +38,25 @@ iframe { display: block; width: 100%; height: 100%; border: 0; background: trans
 }
 @media (prefers-reduced-motion: no-preference) {
   .fab { transition: opacity 120ms ease-out; }
-  .pill { transition: width 160ms ease-out; }
-  .fab.writes:hover .word, .fab.writes:focus-visible .word { animation: ink 720ms linear both; }
-  .fab.writes:hover .pen, .fab.writes:focus-visible .pen { animation: write 720ms ease-in-out both; }
-  @keyframes ink { 0%, 25% { clip-path: inset(0 100% 0 0); } 82%, 100% { clip-path: inset(0 0 0 0); } }
+  .fab.writes .pill { animation: open 5s linear infinite; }
+  .fab.writes .word { visibility: visible; animation: ink 5s linear infinite; }
+  .fab.writes .pen { animation: write 5s linear infinite; }
+  .fab.writes:hover *, .fab.writes:focus-visible *, .fab.writes.dragging * { animation: none; }
+  @keyframes open { 0%, 76%, 100% { width: 44px; } 4%, 70% { width: 88px; } }
+  @keyframes ink {
+    0%, 6% { clip-path: inset(0 100% 0 0); opacity: 1; }
+    20%, 66% { clip-path: inset(0 0 0 0); opacity: 1; }
+    70%, 100% { clip-path: inset(0 0 0 0); opacity: 0; }
+  }
   @keyframes write {
-    0% { transform: translate(0, 0); }
-    25% { transform: translate(-44px, 4px); }
-    34% { transform: translate(-40px, -2px); }
-    43% { transform: translate(-36px, 4px); }
-    52% { transform: translate(-31px, -2px); }
-    61% { transform: translate(-27px, 4px); }
-    70% { transform: translate(-23px, -2px); }
-    82% { transform: translate(-18px, 4px); }
-    100% { transform: translate(0, 0); }
+    0%, 24%, 100% { transform: translate(0, 0); }
+    6% { transform: translate(-44px, 4px); }
+    8.5% { transform: translate(-40px, -2px); }
+    11% { transform: translate(-36px, 4px); }
+    13.5% { transform: translate(-31px, -2px); }
+    16% { transform: translate(-27px, 4px); }
+    18% { transform: translate(-23px, -2px); }
+    20% { transform: translate(-18px, 4px); }
   }
   .layer:not([hidden]) { animation: rise 140ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
