@@ -189,14 +189,15 @@ try {
   assert.equal(haiku.body.output_config.format.type, 'json_schema');
   assert.equal('fallbacks' in haiku.body, false, 'Haiku 5.5 has no server-side fallback');
   assert.doesNotMatch(haiku.headers['anthropic-beta'] ?? '', /server-side-fallback/);
-  assert.equal('thinking' in haiku.body, false);
+  assert.deepEqual(haiku.body.thinking, { type: 'disabled' });
+  assert.deepEqual(haiku.body.system[0].cache_control, { type: 'ephemeral' });
   await page.reload();
   await page.getByRole('button', { name: '설정' }).click();
   assert.match(await page.getByLabel('모델').innerText(), /Haiku 5\.5/);
   await page.getByLabel('모델').click();
   await page.getByRole('option', { name: 'Opus 5.5 · 품질 우선' }).click();
   await page.getByRole('button', { name: '설정' }).click();
-  step('model choice: Haiku request has its model id, no fallbacks and no fallback beta; choice persists');
+  step('model choice: Haiku request has its model id, thinking off, a cached system prompt, no fallbacks and no fallback beta; choice persists');
 
   const SAMPLES = '넵 확인했어요!\n내일 오전까지 공유드릴게요~';
   await page.getByRole('button', { name: '설정' }).click();
@@ -211,6 +212,7 @@ try {
   await page.getByRole('button', { name: '맞춤법만' }).click();
   await until(() => requests.length === 4, 'the proofread request');
   assert.ok(!requests[3].body.messages[0].content.includes(SAMPLES), 'proofread does not send style samples');
+  assert.equal(requests[3].body.model, 'claude-haiku-5-5', 'proofread goes to Haiku 5.5 while Opus 5.5 is chosen');
   await page.locator('#result-diff').waitFor();
   await page.reload();
   await page.getByRole('button', { name: '설정' }).click();

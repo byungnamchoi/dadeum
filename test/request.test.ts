@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODELS, type ModelId, type RewriteRequest } from '../src/core/domain';
+import { SYSTEM_PROMPT } from '../src/core/prompt';
 import { requestParams } from '../src/core/request';
 
 const base: RewriteRequest = {
@@ -30,10 +31,22 @@ describe('requestParams', () => {
     expect('betas' in params).toBe(false);
   });
 
-  it.each(Object.keys(MODELS) as ModelId[])('%s asks for structured output and leaves thinking at its default', (model) => {
+  it('leaves thinking at its default on Opus 5.5 and turns it off on Haiku 5.5', () => {
+    expect('thinking' in requestParams(base)).toBe(false);
+    expect(requestParams({ ...base, model: 'claude-haiku-5-5' }).thinking).toEqual({ type: 'disabled' });
+  });
+
+  it.each(Object.keys(MODELS) as ModelId[])('proofreading always goes to Haiku 5.5 when %s is chosen', (model) => {
+    const params = requestParams({ ...base, mode: 'proofread', model });
+    expect(params.model).toBe('claude-haiku-5-5');
+    expect(params.thinking).toEqual({ type: 'disabled' });
+    expect('fallbacks' in params).toBe(false);
+  });
+
+  it.each(Object.keys(MODELS) as ModelId[])('%s asks for structured output and marks the fixed system prompt for caching', (model) => {
     const params = requestParams({ ...base, model });
     expect(params.output_config?.format?.type).toBe('json_schema');
-    expect('thinking' in params).toBe(false);
+    expect(params.system).toEqual([{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }]);
     expect(params.messages).toHaveLength(1);
   });
 });

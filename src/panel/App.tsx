@@ -421,6 +421,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
                     ))}
                   </SelectContent>
                 </Select>
+                <FieldDescription className="text-xs">맞춤법만은 항상 Haiku 5.5로 보냅니다.</FieldDescription>
               </Field>
               <Field>
                 <div className="flex min-h-6 items-center justify-between gap-2">

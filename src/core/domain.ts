@@ -140,17 +140,21 @@ export interface ModelSpec {
   apiModel: string;
   effort: Effort;
   serverFallback: boolean;
+  thinkingOff: boolean;
 }
 
 export const MODELS: Record<ModelId, ModelSpec> = {
-  'claude-opus-5-5': { label: 'Opus 5.5 · 품질 우선', apiModel: 'claude-opus-5-5', effort: 'low', serverFallback: true },
+  'claude-opus-5-5': { label: 'Opus 5.5 · 품질 우선', apiModel: 'claude-opus-5-5', effort: 'low', serverFallback: true, thinkingOff: false },
   'claude-haiku-5-5': {
     label: 'Haiku 5.5 · 빠르고 저렴',
     apiModel: 'claude-haiku-5-5',
     effort: 'low',
     serverFallback: false,
+    thinkingOff: true,
   },
 };
+
+export const PROOFREAD_MODEL: ModelId = 'claude-haiku-5-5';
 
 export const STORAGE_KEYS = {
   apiKey: 'apiKey',
