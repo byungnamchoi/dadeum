@@ -27,10 +27,19 @@ describe('buildUserMessage', () => {
       it(`rewrite for ${channel}/${tone} carries exactly that channel and tone guidance`, () => {
         const msg = buildUserMessage({ ...base, channel, tone });
         for (const c of channels) expect(msg.includes(CHANNELS[c].prompt)).toBe(c === channel);
-        for (const t of tones) expect(msg.includes(TONES[t].prompt)).toBe(t === tone);
+        for (const t of tones) expect(msg.includes(TONES[t].prompt)).toBe(t === tone && channel !== 'weekly');
       });
     }
   }
+
+  it('the weekly report channel asks for a bulleted summary and sends no style samples', () => {
+    const msg = buildUserMessage({ ...base, channel: 'weekly', styleSamples: '넵 확인했습니다!' });
+    expect(msg).toContain('주간업무 보고');
+    expect(msg).toContain('"- "');
+    expect(msg).not.toContain('<tone>');
+    expect(msg).not.toContain('<style_samples>');
+    expect(msg).toContain('<length>');
+  });
 
   it('asks for a shorter message only when concise is on', () => {
     expect(buildUserMessage({ ...base, concise: true })).toContain('간결하게');

@@ -483,7 +483,7 @@ function Panel({ loaded }: { loaded: Loaded }) {
             <Textarea
               id="draft"
               ref={draftRef}
-              placeholder="보낼 내용을 편하게 적어 주세요"
+              placeholder={CHANNELS[prefs.channel].draftHint ?? '보낼 내용을 편하게 적어 주세요'}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               className={`max-h-80 min-h-36 text-sm ${flashed('draft')}`}
@@ -499,7 +499,9 @@ function Panel({ loaded }: { loaded: Loaded }) {
             }}
             note={autoChannel && `가져온 페이지에 맞춰 ${CHANNELS[autoChannel].label} 채널을 골랐어요.`}
           />
-          <Choice legend="말투" registry={TONES} value={prefs.tone} onChange={(tone) => updatePrefs({ tone })} />
+          {!CHANNELS[prefs.channel].toneless && (
+            <Choice legend="말투" registry={TONES} value={prefs.tone} onChange={(tone) => updatePrefs({ tone })} />
+          )}
           <Field orientation="horizontal">
             <Switch id="concise" checked={prefs.concise} onCheckedChange={(concise) => updatePrefs({ concise })} />
             <FieldLabel htmlFor="concise">간결하게</FieldLabel>
@@ -870,7 +872,12 @@ function HistoryView({
               >
                 <span className="line-clamp-2 text-sm break-words">{entry.excerpt}</span>
                 <span className="text-xs text-muted-foreground">
-                  {[TIME_FORMAT.format(entry.time), MODES[entry.mode].label, CHANNELS[entry.channel].label, TONES[entry.tone].label].join(' · ')}
+                  {[
+                    TIME_FORMAT.format(entry.time),
+                    MODES[entry.mode].label,
+                    CHANNELS[entry.channel].label,
+                    ...(CHANNELS[entry.channel].toneless ? [] : [TONES[entry.tone].label]),
+                  ].join(' · ')}
                 </span>
               </button>
               <Button

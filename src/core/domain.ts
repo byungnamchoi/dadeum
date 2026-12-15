@@ -1,6 +1,6 @@
 import type { Offset, OverlayCommand } from './overlay';
 
-export type Channel = 'email' | 'slack' | 'kakao';
+export type Channel = 'email' | 'slack' | 'kakao' | 'weekly';
 export type Tone = 'polite' | 'neutral' | 'friendly';
 export type Mode = 'rewrite' | 'proofread';
 export type ModelId = 'claude-opus-5-5' | 'claude-haiku-5-5';
@@ -78,7 +78,12 @@ interface Option {
   prompt: string;
 }
 
-export const CHANNELS: Record<Channel, Option> = {
+interface ChannelOption extends Option {
+  toneless?: true;
+  draftHint?: string;
+}
+
+export const CHANNELS: Record<Channel, ChannelOption> = {
   email: {
     label: '이메일',
     prompt:
@@ -94,6 +99,18 @@ export const CHANNELS: Record<Channel, Option> = {
     label: '카카오톡',
     prompt:
       '카카오톡 메시지입니다. 짧은 대화체 문장을 줄바꿈으로 나누고 한 줄에 한 가지 말만 담습니다. 문어체와 긴 문장을 피합니다.',
+  },
+  weekly: {
+    label: '주간업무',
+    toneless: true,
+    draftHint: '이번 주에 한 일을 편하게 적어 주세요',
+    prompt:
+      '주간업무 보고입니다. 초안은 한 주 동안 한 일을 적은 메모입니다. 이것을 한눈에 읽히는 간략한 주간업무 보고로 요약합니다. ' +
+      '이 채널에서는 순서와 목록 기호 규칙 대신 다음을 따릅니다. 같은 업무나 프로젝트끼리 묶어 순서를 정리하고, 소제목 줄을 뺀 모든 항목 줄은 예외 없이 "- "로 시작하는 한 줄로 씁니다. ' +
+      '각 줄은 무엇을 했고 어디까지 됐는지를 "~ 완료", "~ 진행 중", "~ 검토"처럼 개조식으로 짧게 끝냅니다. ' +
+      '초안에 다음 주 계획이나 이슈가 드러나 있으면 "금주 업무", "차주 계획", "이슈" 같은 짧은 소제목 줄 아래에 나누고, 없으면 소제목 없이 목록만 씁니다. ' +
+      '인사와 맺음말은 쓰지 않습니다. 자잘한 과정, 반복, 감상은 덜어 내되 업무 항목, 수치, 날짜, 이름은 빼지 않습니다. ' +
+      '초안에 없는 업무, 성과, 계획, 진행률은 지어내지 않습니다.',
   },
 };
 

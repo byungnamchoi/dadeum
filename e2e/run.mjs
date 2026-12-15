@@ -176,6 +176,13 @@ try {
   assert.equal(await page.getByRole('button', { name: '친근하게' }).getAttribute('aria-pressed'), 'true');
   step('channel and tone choice persist across reloads');
 
+  await page.getByRole('button', { name: '주간업무' }).click();
+  await page.getByRole('button', { name: '친근하게' }).waitFor({ state: 'detached' });
+  assert.equal(await page.getByLabel('내 초안').getAttribute('placeholder'), '이번 주에 한 일을 편하게 적어 주세요');
+  await page.getByRole('button', { name: '카카오톡' }).click();
+  assert.equal(await page.getByRole('button', { name: '친근하게' }).getAttribute('aria-pressed'), 'true');
+  step('주간업무 channel hides the tone choice and changes the draft hint; the tone comes back with another channel');
+
   await page.getByRole('button', { name: '설정' }).click();
   await page.getByLabel('모델').click();
   await page.getByRole('option', { name: 'Haiku 5.5 · 빠르고 저렴' }).click();

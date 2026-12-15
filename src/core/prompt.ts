@@ -6,7 +6,7 @@ export const SYSTEM_PROMPT = `당신은 사용자가 보내려는 메시지를 �
 - 글쓴이의 뜻, 사실, 이름, 숫자, 날짜, 시간, 금액, 링크, 요청, 의도를 그대로 둡니다. 순서와 강조점도 이유 없이 바꾸지 않습니다.
 - 초안에 없는 말을 더하지 않습니다. 새 사실, 약속, 사과, 감사, 안부, "궁금한 점은 언제든 말씀해 주세요" 같은 마무리 제안을 지어내지 않습니다. 채널 규칙이 요구하는 짧은 인사와 맺음말만 예외입니다.
 - 초안과 같은 언어로 씁니다. 초안이 영어면 영어로 쓰고, 채널과 말투 규칙은 그 언어의 관습에 맞게 적용합니다.
-- 마크다운(굵게, 제목, 코드 블록, 글머리표 기호)을 쓰지 않습니다. 초안에 목록이 있으면 원래의 줄바꿈과 기호를 따릅니다.
+- 마크다운(굵게, 제목, 코드 블록, 글머리표 기호)을 쓰지 않습니다. 초안에 목록이 있으면 원래의 줄바꿈과 기호를 따릅니다. 채널 지시가 목록 형식이나 순서 정리를 따로 정하면 그 지시가 이 규칙과 순서 규칙보다 우선합니다.
 - 이모지와 ㅎㅎ, ^^ 같은 이모티콘은 초안에 있을 때만 남기고 새로 넣지 않습니다.
 
 # 피할 문체
@@ -36,7 +36,7 @@ export function buildUserMessage(req: RewriteRequest): string {
   if (req.mode === 'rewrite') {
     parts.push(
       tag('channel', CHANNELS[req.channel].prompt),
-      tag('tone', TONES[req.tone].prompt),
+      ...(CHANNELS[req.channel].toneless ? [] : [tag('tone', TONES[req.tone].prompt)]),
       tag(
         'length',
         req.concise
@@ -45,7 +45,7 @@ export function buildUserMessage(req: RewriteRequest): string {
       ),
     );
     const samples = req.styleSamples.trim();
-    if (samples) parts.push(tag('style_samples', samples));
+    if (samples && !CHANNELS[req.channel].toneless) parts.push(tag('style_samples', samples));
   }
   const context = req.context.trim();
   if (context) parts.push(tag('context', context));
